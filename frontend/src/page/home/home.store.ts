@@ -1,0 +1,73 @@
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useWorkspaceStore } from '../../store/workspace.store';
+import { requestHealth } from '../../request/health';
+
+export function useHomePage() {
+  const workspace = useWorkspaceStore();
+  const nameLength = computed(() => Array.from(workspace.name).length);
+  const connection = ref<'checking' | 'online' | 'offline'>('checking');
+  const checking = ref(false);
+  const checkedAt = ref('');
+  let controller: AbortController | undefined;
+  let interval: ReturnType<typeof setInterval> | undefined;
+  let disposed = false;
+  const connectionLabel = computed(
+    () =>
+      ({
+        checking: '正在连接本地服务',
+        online: '本地服务已连接',
+        offline: '本地服务未连接',
+      })[connection.value],
+  );
+  const connectionHint = computed(() =>
+    connection.value === 'online'
+      ? `上次检查 ${new Date(checkedAt.value).toLocaleTimeString('zh-CN', { hour12: false })}`
+      : connection.value === 'offline'
+        ? '请确认本地服务已启动，再重新检查。'
+        : '正在检查服务是否可用…',
+  );
+
+  async function checkConnection() {
+    if (checking.value || disposed) return;
+    checking.value = true;
+    controller = new AbortController();
+    const timeout = setTimeout(() => controller?.abort(), 3000);
+    try {
+      const time = await requestHealth(controller.signal);
+      if (!disposed) {
+        checkedAt.value = time;
+        connection.value = 'online';
+      }
+    } catch {
+      if (!disposed) connection.value = 'offline';
+    } finally {
+      clearTimeout(timeout);
+      checking.value = false;
+    }
+  }
+
+  onMounted(() => {
+    void checkConnection();
+    interval = setInterval(() => void checkConnection(), 10000);
+  });
+  onUnmounted(() => {
+    disposed = true;
+    clearInterval(interval);
+    controller?.abort();
+  });
+
+  function updateName(event: Event) {
+    if (event.target instanceof HTMLInputElement) workspace.setName(event.target.value);
+  }
+
+  return {
+    workspace,
+    nameLength,
+    updateName,
+    connection,
+    connectionLabel,
+    connectionHint,
+    checking,
+    checkConnection,
+  };
+}

@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-C01 建立前后端工作区与环境约定，尚未提供可运行的编辑器页面或 API。Vue 前端在 C02 接入，Egg 后端在 C03 接入，完整检查与测试工具在 C04 补齐。
+C01～C04 已完成。Vue 首页提供本地服务连接状态；Egg 后端提供健康检查、CBS 分层、请求级依赖注入和参数校验。格式、Lint、类型检查及前后端测试已接入统一命令。名称仅保留在当前页面会话中，富文本编辑器后续接入。
 
 ## 环境安装
 
@@ -34,25 +34,64 @@ npm run check
 
 ## 根目录命令
 
-| 命令 | 作用 | C01 状态 |
+| 命令 | 作用 | 当前状态 |
 | --- | --- | --- |
 | `npm run check:env` | 校验 Node 和 npm 的精确版本 | 可运行，版本不符会失败 |
-| `npm run typecheck` | 校验环境并检查两个工作区的 TypeScript | 可运行，目前检查环境声明 |
-| `npm run check` | 统一检查入口 | 当前执行环境和类型检查；C04 增加 Lint 与测试 |
-| `npm run dev` | 同时启动前后端 | 入口已建立，C02/C03 配置服务后启用 |
-| `npm run dev:frontend` / `npm run dev:backend` | 单独启动指定工作区 | 对应开发脚本接入后启用 |
-| `npm run build` | 按顺序构建前后端 | 入口已建立，C02/C03 配置构建后启用 |
-| `npm run build:frontend` / `npm run build:backend` | 单独构建指定工作区 | 对应构建脚本接入后启用 |
+| `npm run typecheck` | 校验环境并检查两个工作区的 TypeScript | 包含前端源码和测试代码的类型检查 |
+| `npm run check` | 统一检查入口 | 环境 → 格式 → Lint → 类型 → 前后端测试 |
+| `npm run format:check` | 检查源码与配置格式 | Prettier，格式不符返回失败 |
+| `npm run format` | 格式化源码与配置 | 按项目约定统一格式 |
+| `npm run lint` | 检查代码问题 | ESLint，警告也会导致失败 |
+| `npm run dev` | 同时启动前后端 | 已验证并行启动和停止后的端口释放 |
+| `npm run dev:frontend` | 启动前端开发服务 | 可运行，默认端口 8080 |
+| `npm run dev:backend` | 启动后端开发服务 | 已验证，默认端口 7001 |
+| `npm run build` | 按顺序构建前后端 | 已通过构建与干净环境复现 |
+| `npm run build:frontend` | 构建前端生产产物 | 可运行，输出到 `frontend/dist/` |
+| `npm run build:backend` | 构建后端生产产物 | 可运行，输出到 `backend/dist/` |
+| `npm test` | 顺序执行前后端测试 | 已通过，共 15 项 |
+| `npm run test:frontend` | 前端单元测试 | 已通过，8 项 |
+| `npm run test:backend` | 后端单元与接口测试 | 已通过，2 项单元与 5 项接口检查 |
 
 尚未配置的开发或构建脚本会明确返回失败并提示对应任务；不会跳过未实现能力后报告成功。后续在子项目 `package.json` 添加 `dev`、`build` 即可接入现有入口。直接运行子项目脚本时可使用 `npm run <script> --workspace frontend` 或 `backend`。
+
+## 前端开发与构建
+
+```sh
+npm run dev:frontend
+```
+
+打开 `http://127.0.0.1:8080/`。修改页面 `.tsx`、页面 `.scss` 或工作区 store 后支持热更新；视图更新保留 Pinia 状态。构建时 Babel 转换 Vue JSX 和 TypeScript，类型检查由 `npm run check` 独立执行。
+
+```sh
+npm run check
+npm run build:frontend
+```
+
+生产构建输出带内容哈希的 JS/CSS、首页 HTML 与图标，资源路径以 `/` 为基准，按站点根路径部署。开发环境将 `/api` 请求代理到 `BACKEND_URL`，其余前端页面通过 history 路由回退到首页 HTML；不存在的页面由前端显示 404。后端现在提供 `/api/health`，需要单独启动或通过双端命令一起启动。
+
+生产环境由 C25 的后端提供静态文件及前端路由回退，不能把 C02 的开发服务当作生产部署方式。`vue3-element-admin` 框架在 C05 接入，本阶段提供最小页面框架。
 
 ## 工作区结构与代码约定
 
 ```text
 frontend/              前端工作区，Vue 3 / TSX / SCSS / Webpack 5
-  src/env.d.ts         前端环境声明
+  public/              HTML 入口模板与图标
+  src/main.ts          应用启动与 TSX/Pinia 热更新
+  src/app.tsx          根页面框架
+  src/component/       通用页面组件
+  src/page/home/       首页 .tsx / .store.ts / .scss
+  src/router/          页面路由
+  src/store/           Pinia 共享状态
+  webpack.config.cjs   开发、代理与生产构建配置
 backend/               后端工作区，Egg / TypeScript
-  src/env.d.ts         后端环境声明，C03 按 Egg 布局接入
+  app/controller/      路由处理与参数校验
+  app/business/        业务编排，通过 customLoader 请求级注入
+  app/service/         运行环境等外部能力适配
+  app/middleware/      API 错误与响应处理
+  config/              Egg 配置和注入注册
+  typings/             框架对象的类型声明
+  scripts/             环境加载、开发启动与生产构建
+  test/                健康接口及真实注入链检查
 scripts/               环境检查与根目录命令调度
 tsconfig.base.json     前后端公共严格类型约定
 package-lock.json      整个工作区共用的依赖锁文件
@@ -61,16 +100,97 @@ data/                  后续文章、模板和资源数据，已忽略
 
 前端后续按 `store`、`page`、`component`、`router` 组织，页面拆为 `.tsx`、`.store.ts`、`.scss`；管理框架已确定为 `vue3-element-admin`。后端使用 Controller → Business → Service 分层，框架实际目录和类型设置在 C03 验证后落定。
 
-文件使用 UTF-8、LF、两空格缩进。`.editorconfig` 与 `.prettierrc.json` 提供编辑器格式约定；命令行格式检查在 C04 接入。TypeScript 默认严格检查，前端使用浏览器库，后端不带入 DOM 类型；后端框架所需的 Node 类型、编译和装饰器配置在 C03 补充。
+文件使用 UTF-8、LF、两空格缩进。`.editorconfig` 与 `.prettierrc.json` 提供编辑器格式约定；命令行格式检查在 C04 接入。TypeScript 默认严格检查，前端使用浏览器库，后端使用 Node 类型并编译为 CommonJS；后端原生请求级注入不需要装饰器。
 
 仓库原有 `endfront/` 经核查为空，不作为工作区；统一使用 `backend/`。
 
 ## 环境变量与本地数据
 
-`frontend/.env.example`、`backend/.env.example` 是后续配置契约，C01 尚不读取它们。接入环境变量加载后，可分别复制为相同目录下的 `.env`。当前约定：
+前后端分别读取各自目录中的 `.env`，可从相应 `.env.example` 复制并按需修改；修改配置后重启服务，已有进程环境变量优先。前端只将明确用于开发服务的配置用于服务器设置，不把整个环境变量注入浏览器。当前约定：
 
 - 前端：`FRONTEND_HOST=127.0.0.1`、`FRONTEND_PORT=8080`、`BACKEND_URL=http://127.0.0.1:7001`。
 - 后端：`NODE_ENV=development`、`HOST=127.0.0.1`、`PORT=7001`、`DATA_DIR=../data`。
+- 后端可配置稳定的 `APP_KEYS`；未配置时使用进程级随机签名密钥。
 - 后续相对 `DATA_DIR` 统一按 `backend/` 解析，默认落到根目录 `data/`；生产环境可设置绝对路径并挂载 Docker 数据卷。
 
 本地 `.env`、私钥、依赖缓存、构建产物、运行日志和用户数据均被 Git 忽略；示例配置保留在版本库。npm 下载缓存位于根目录 `.npm-cache/`，便于本机安装和隔离环境验证。
+
+## 已验证结果与已知限制
+
+C02 已通过类型检查、生产构建及独立目录按锁文件重新安装验证；本机 Chrome 已验证名称交互、TSX/SCSS/store 热更新及状态保留、开发代理、嵌套路由回退、静态资源、窄屏布局与生产产物运行。代理验证使用临时测试服务，不代表 C03 后端已经实现。
+
+2026-10-08 完成 C04 后，运行依赖审计为 12 项（9 high、3 moderate），涉及 Egg 的 `urllib`、`undici`、`braces`、`uuid` 等间接依赖；最终锁文件的完整审计为 41 项（17 high、24 moderate）。Node 20 兼容约束下的修复仍待处理，不能沿用 C02 的“运行依赖 0 项”结论。框架及工具升级、修复后的兼容性验证需要在正式部署前完成。
+
+## C03 后端方案与接口
+
+后端固定 Egg `3.34.0`，开发工具为 `egg-bin 6.13.0` 与 `ts-node 10.9.2`，参数校验使用 Zod 4，接口检查使用 Egg Mock 5 与 Mocha 10。Egg 4 要求 Node ≥22.18.0，当前按既定 Node `20.20.2` 使用 Egg 3。[Egg 3 TypeScript 文档](https://v3.eggjs.org/tutorials/typescript/)
+
+Controller 调用 `ctx.business.health`，Business 调用框架注入的 `service.runtime`。`customLoader.business` 注册 `app/business`，注入位置为 `ctx`，同一请求内复用实例，不同请求相互独立。`typings` 仅提供类型，实际对象由 Egg Loader 创建；检查项会替换实际使用的 Runtime Service，并核对返回值。[Egg Loader 文档](https://v3.eggjs.org/advanced/loader/)
+
+`GET /api/health` 返回基本连接状态；可选 `detail=full` 增加 Node 版本与进程运行时长。其余参数或不合法的 `detail` 返回 HTTP 400。成功响应为 `{ success: true, data }`，参数错误、服务异常和不存在的 API 返回 `{ success: false, error: { code, message, details? } }`；意外错误记录到日志，客户端收到通用错误消息。
+
+首页首次进入会检查连接，之后每 10 秒自动检查，也可点击“重新检查”；单次请求超时为 3 秒。关闭后端后，最迟约 13 秒应显示未连接。后端日志位于 `DATA_DIR/logs/`，接口不返回本机数据目录路径。
+
+生产构建将 TypeScript 编译到 `backend/dist/`，同时生成不启用 TypeScript 加载的运行元信息。生产启动为 `NODE_ENV=production npm start --workspace backend`，需要先完成构建；静态站点合并部署在 C25 实现。
+
+## C03 开发与验收复现
+
+从根目录运行：
+
+```sh
+npm ci
+npm run check
+npm run build
+```
+
+后端可单独执行 `npm run test:backend`，当前预期为 `7 passing`，包括 2 项业务单元检查及 5 项接口检查。接口覆盖健康响应、真实请求级注入与替换 Service、非法参数、服务异常及 API 404。异常检查会故意抛出 `private-service-error`，对应错误日志属于该测试场景。检查使用独立临时数据目录，结束后关闭应用、恢复环境变量并清理该目录；Mocha 的 `--exit` 用于结束 Egg 测试工具残留的后台定时器，应用关闭与 HTTP 监听已停止仍须通过断言。
+
+为检查连接中断，分别在两个终端启动前后端：
+
+```sh
+# 终端 A
+npm run dev:frontend
+```
+
+```sh
+# 终端 B
+npm run dev:backend
+```
+
+打开 `http://127.0.0.1:8080/`，应显示“本地服务已连接”。在终端 B 按 Ctrl+C，首页应自动变为“本地服务未连接”，重新启动后应恢复。接口还可以直接检查：
+
+```sh
+curl http://127.0.0.1:7001/api/health
+curl 'http://127.0.0.1:7001/api/health?detail=full'
+curl -i 'http://127.0.0.1:7001/api/health?detail=invalid'
+```
+
+日常同时启动可以使用 `npm run dev`。结束后在两个终端分别按 Ctrl+C，并复查监听；以下命令应不再输出对应服务的监听进程：
+
+```sh
+lsof -nP -iTCP:8080 -sTCP:LISTEN
+lsof -nP -iTCP:7001 -sTCP:LISTEN
+```
+
+以上步骤已实际验收通过，包括最终 Mocha 入口、独立目录按锁文件安装与构建、首页连接中断/恢复、双端并行启动以及编译后生产启动。停止命令先向自身创建的进程组发送 SIGTERM，保留 5 秒退出窗口后清理残留进程；重复的停止信号不会中断这段清理流程。
+
+协作约定：实现和验收完成后关闭本次启动的服务，并复查监听端口。服务预览在用户选择开启后再启动。C03 验收结束时，8080 和 7001 均无残留监听进程。
+
+## C04 质量检查与测试约定
+
+固定使用 ESLint `10.12.0`、typescript-eslint `8.71.1`、Prettier `3.9.9`、Jest `30.5.2`、Vue Test Utils `2.4.6`。Vue Test Utils 2.5 的间接依赖要求较新的 Node，当前按 Node `20.20.2` 选择 2.4.6；项目仍使用 Webpack 5 构建，Webpack 与 Jest 复用 Vue JSX/TypeScript 的 Babel 配置。
+
+`npm run check` 执行真实检查，任一阶段失败时返回非零状态并停止后续阶段。ESLint 只检查源码、配置及测试，忽略依赖、构建产物与运行数据。格式检查覆盖 TS/TSX、JS、JSON、SCSS、HTML；文档、锁文件、SVG 资源和用户数据不属于该格式命令的处理范围。
+
+前端单元测试在 jsdom 中运行，覆盖名称编辑/重置、连接失败与重试、定时检查停止、请求取消，以及健康响应校验。每次挂载使用独立 Pinia 实例，请求边界使用替身；测试完成后恢复请求函数、清理组件与定时器。前端测试代码也纳入 TypeScript 检查，Babel 转换本身不替代类型检查。
+
+后端业务单元测试只验证公开响应与异常传递，不启动应用。接口测试启动 Egg Mock 应用，进入独立的临时数据目录；套件结束后断言 HTTP 监听关闭、恢复原 `DATA_DIR` 并删除临时目录。可分别执行：
+
+```sh
+npm run test:unit --workspace backend
+npm run test:interface --workspace backend
+```
+
+C04 已通过统一检查、双端生产构建，以及临时引入格式错误、Lint 错误、类型错误和前后端失败断言的检查；这些临时文件已删除。数据隔离验收向原 `DATA_DIR` 放入文章样例，检查后文件内容与目录列表均保持不变，接口测试也没有留下新增的临时数据目录。
+
+C04 复查时清理了旧验收遗留的后端进程组，7001 已释放；按用户明确选择保留已有的 8080 前端预览。后续验收继续遵循“结束后关闭本次测试服务、预览由用户选择”的约定。

@@ -8,7 +8,9 @@ export function assertVersions(nodeVersion, npmVersion) {
   for (const [tool, actual] of Object.entries({ node: nodeVersion, npm: npmVersion })) {
     const expected = manifest.engines[tool];
     if (actual !== expected) {
-      throw new Error(`${tool} 版本不符：需要 ${expected}，当前 ${actual ?? '未知'}。请按 README 切换环境。`);
+      throw new Error(
+        `${tool} 版本不符：需要 ${expected}，当前 ${actual ?? '未知'}。请按 README 切换环境。`,
+      );
     }
   }
 }

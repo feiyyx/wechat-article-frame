@@ -1,10 +1,10 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
     "lib": ["ES2022"],
-    "types": []
+    "types": ["node"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["app/**/*.ts", "config/**/*.ts", "src/**/*.ts", "typings/**/*.d.ts"]
 }

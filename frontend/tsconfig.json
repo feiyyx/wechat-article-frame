@@ -5,7 +5,8 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
-    "types": []
+    "jsxImportSource": "vue",
+    "types": ["webpack-env"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }
