@@ -1,0 +1,29 @@
+# Dependencies and package-manager cache
+node_modules/
+.npm-cache/
+
+# Build output and test artifacts
+dist/
+build/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Runtime data must stay outside version control
+data/
+uploads/
+logs/
+run/
+
+# Operating-system and editor files
+.DS_Store
+.idea/
+*.swp
