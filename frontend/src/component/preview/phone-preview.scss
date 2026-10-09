@@ -1,0 +1,97 @@
+.phone-preview {
+  min-width: 0;
+  width: 100%;
+}
+.phone-preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+  font-size: 13px;
+  label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+  }
+  select {
+    min-width: 0;
+    max-width: 210px;
+    padding: 9px 12px;
+    color: #203d2e;
+    background: #fff;
+    border: 1px solid #cddacf;
+    border-radius: 8px;
+    font: inherit;
+    &:focus-visible {
+      outline: 2px solid #176b50;
+      outline-offset: 2px;
+    }
+  }
+}
+.preview-dimensions {
+  color: #68776d;
+  font-variant-numeric: tabular-nums;
+}
+.phone-preview-stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.phone-preview-space {
+  position: relative;
+  flex-shrink: 0;
+}
+.phone-shell {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 10px;
+  border-radius: 46px;
+  background: #222727;
+  box-shadow:
+    0 20px 48px rgba(25, 37, 30, 0.16),
+    inset 0 0 0 2px #454d49;
+  transform-origin: top left;
+}
+.phone-screen {
+  display: block;
+  border: 0;
+  border-radius: 36px;
+  background: #fff;
+}
+.phone-camera {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  background: #222727;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.phone-camera--notch {
+  top: 10px;
+  width: 122px;
+  height: 28px;
+  border-radius: 0 0 18px 18px;
+}
+.phone-camera--island {
+  top: 23px;
+  width: 106px;
+  height: 27px;
+  border-radius: 20px;
+}
+.phone-camera--punch {
+  top: 28px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.preview-hint {
+  margin: 22px 0 0;
+  color: #68776d;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.7;
+}

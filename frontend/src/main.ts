@@ -4,6 +4,7 @@ import App from './app';
 import { createAppRouter } from './router';
 import { useWorkspaceStore } from './store/workspace.store';
 import './styles.scss';
+import './component/ui/ui.scss';
 
 const pinia = createPinia();
 let app: VueApp | undefined;

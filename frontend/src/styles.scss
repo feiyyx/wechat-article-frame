@@ -22,8 +22,9 @@ a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 76px;
+  min-height: 76px;
   padding: 0 40px;
+  gap: 32px;
   border-bottom: 1px solid #dce6dd;
   background: #fff;
 }
@@ -34,6 +35,29 @@ a {
   font-size: 18px;
   font-weight: 600;
   text-decoration: none;
+  flex-shrink: 0;
+}
+.site-navigation {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 12px 0;
+  white-space: nowrap;
+}
+.navigation-link {
+  padding: 10px 16px;
+  border-radius: 9px;
+  text-decoration: none;
+  font-size: 14px;
+  color: #68776d;
+}
+.navigation-link:hover {
+  background: #edf4ee;
+}
+.navigation-link.is-active {
+  background: #e5f0e9;
+  color: #176b50;
+  font-weight: 600;
 }
 .brand-mark {
   display: grid;
@@ -82,8 +106,21 @@ a:focus-visible {
 
 @media (max-width: 720px) {
   .app-header {
-    height: 64px;
     padding: 0 20px;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+  }
+  .brand {
+    min-height: 64px;
+  }
+  .site-navigation {
+    margin: 0 -4px;
+    padding: 0 0 12px;
+  }
+  .navigation-link {
+    flex-shrink: 0;
+    padding: 10px 14px;
   }
   .app-content {
     padding: 24px 20px;

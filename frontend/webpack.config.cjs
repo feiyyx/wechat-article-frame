@@ -5,6 +5,23 @@ const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const babelOptions = require('./babel-options.cjs');
+const CopyWebpackPlugin = require('copy-webpack-plugin');
+const tinyRoot = path.dirname(require.resolve('tinymce/package.json'));
+const languageRoot = path.dirname(require.resolve('tinymce-i18n/package.json'));
+const tinyRuntimeFiles = [
+  'tinymce.min.js',
+  'icons/default/icons.min.js',
+  'themes/silver/theme.min.js',
+  'models/dom/model.min.js',
+  'skins/ui/oxide/skin.min.css',
+  'skins/ui/oxide/content.min.css',
+  'skins/content/default/content.min.css',
+  'license.md',
+  'notices.txt',
+  ...['lists', 'link', 'image', 'table', 'wordcount', 'code'].map(
+    (plugin) => `plugins/${plugin}/plugin.min.js`,
+  ),
+];
 
 const envFile = path.resolve(__dirname, '.env');
 if (existsSync(envFile)) loadEnvFile(envFile);
@@ -60,6 +77,22 @@ module.exports = (_env, argv) => {
       ],
     },
     plugins: [
+      new CopyWebpackPlugin({
+        patterns: [
+          ...tinyRuntimeFiles.map((file) => ({
+            from: path.join(tinyRoot, file),
+            to: `assets/tinymce/${file}`,
+            info: { minimized: true },
+          })),
+          {
+            from: path.join(languageRoot, 'langs8/zh-CN.js'),
+            to: 'assets/tinymce/langs/zh-CN.js',
+            info: { minimized: true },
+          },
+          { from: path.join(languageRoot, 'LICENSE.md'), to: 'assets/tinymce/langs/LICENSE.md' },
+          { from: path.join(languageRoot, 'NOTICE.md'), to: 'assets/tinymce/langs/NOTICE.md' },
+        ],
+      }),
       new HtmlWebpackPlugin({
         template: path.resolve(__dirname, 'public/index.html'),
         favicon: path.resolve(__dirname, 'public/favicon.svg'),
@@ -74,6 +107,8 @@ module.exports = (_env, argv) => {
         : []),
     ],
     optimization: { splitChunks: { chunks: 'all' }, runtimeChunk: 'single' },
+    // The editor fetches TinyMCE on demand; keep size checks for application bundles.
+    performance: { assetFilter: (filename) => !filename.startsWith('assets/tinymce/') },
     devServer: {
       host: process.env.FRONTEND_HOST ?? '127.0.0.1',
       port,

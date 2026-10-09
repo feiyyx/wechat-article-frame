@@ -1,4 +1,5 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["webpack-env", "node"] },
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"]
 }

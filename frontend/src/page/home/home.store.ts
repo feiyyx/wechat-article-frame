@@ -1,6 +1,20 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useWorkspaceStore } from '../../store/workspace.store';
 import { requestHealth } from '../../request/health';
+import { navigation } from '../../router/navigation';
+
+const quickActions: Record<string, string> = {
+  articles: '进入文章列表',
+  editor: '开始写文章',
+  templates: '进入模板列表',
+};
+const quickLinks = navigation
+  .filter((item) => ['articles', 'editor', 'templates'].includes(item.key))
+  .map((item, index) => ({
+    ...item,
+    number: String(index + 1).padStart(2, '0'),
+    action: quickActions[item.key],
+  }));
 
 export function useHomePage() {
   const workspace = useWorkspaceStore();
@@ -69,5 +83,6 @@ export function useHomePage() {
     connectionHint,
     checking,
     checkConnection,
+    quickLinks,
   };
 }

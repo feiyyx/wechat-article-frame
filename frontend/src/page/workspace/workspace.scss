@@ -1,0 +1,39 @@
+.workspace-page {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.workspace-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 24px 0;
+  h1 {
+    margin: 12px 0 0;
+    font-size: 32px;
+  }
+}
+.content-kind {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 1px solid #dce6dd;
+  border-radius: 9px;
+  background: #fff;
+  a {
+    padding: 8px 18px;
+    border-radius: 6px;
+    color: #68776d;
+    text-decoration: none;
+  }
+  a.is-active {
+    color: #176b50;
+    background: #e5f0e9;
+  }
+}
+.workspace-back-link {
+  color: #176b50;
+  font-size: 14px;
+  text-underline-offset: 4px;
+}

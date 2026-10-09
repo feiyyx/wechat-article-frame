@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
+import { createMemoryHistory } from 'vue-router';
+import { createAppRouter } from '../src/router';
 import HomePage from '../src/page/home/home';
 import { fetchMock, healthyResponse } from './setup';
 
 let wrapper: VueWrapper | undefined;
 function openHome() {
-  wrapper = mount(HomePage, { global: { plugins: [createPinia()] } });
+  const router = createAppRouter(createMemoryHistory());
+  void router.push('/');
+  wrapper = mount(HomePage, { global: { plugins: [createPinia(), router] } });
   return wrapper;
 }
 beforeEach(() => {

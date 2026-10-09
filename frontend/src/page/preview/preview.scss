@@ -1,0 +1,42 @@
+.preview-page {
+  max-width: 920px;
+  margin: auto;
+}
+.preview-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 24px 0;
+  h1 {
+    margin: 12px 0 0;
+    font-size: 32px;
+  }
+}
+.preview-edit-link {
+  padding: 10px 16px;
+  border: 1px solid #cddacf;
+  border-radius: 8px;
+  background: #fff;
+  color: #176b50;
+  text-decoration: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.standalone-preview {
+  max-width: 580px;
+  padding: 28px;
+  margin: 28px auto 0;
+  border: 1px solid #dce6dd;
+  border-radius: 18px;
+  background: #edf2ed;
+}
+@media (max-width: 600px) {
+  .preview-page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .standalone-preview {
+    padding: 16px;
+  }
+}
