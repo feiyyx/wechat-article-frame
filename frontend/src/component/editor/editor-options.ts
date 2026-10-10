@@ -5,6 +5,7 @@ import { paragraphSpacingFormats, registerParagraphSpacing } from './paragraph-s
 import { cleanArticleHtml } from './sanitize-html';
 import { inspectClipboard, type ClipboardInfo } from './clipboard';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
+import { registerEditorCopy, type CopyResult } from './copy-clipboard';
 
 export type PasteReport = { source?: ClipboardInfo['source']; notices: HtmlNotice[] };
 
@@ -32,6 +33,8 @@ export function createEditorOptions(
 		return true;
 	},
 	report = (_result: PasteReport) => {
+	},
+	reportCopy = (_result: CopyResult) => {
 	},
 ): RawEditorOptions {
 	let clipboard: ClipboardInfo | undefined;
@@ -88,6 +91,7 @@ export function createEditorOptions(
 		},
 		setup: (editor) => {
 			registerParagraphSpacing(editor);
+			registerEditorCopy(editor, reportCopy);
 			editor.on(
 				'paste',
 				(event) => {

@@ -6,6 +6,9 @@ import {
 } from 'vue';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { sanitizePreviewHtml } from './preview-document';
+import { useArticleCopy } from '../editor/article-copy.store';
+import { selectedArticleHtml } from '../editor/article-output';
+import { copyEventBody } from '../editor/copy-clipboard';
 
 export interface PreviewContent {
 	html: string;
@@ -16,12 +19,16 @@ export interface PreviewContent {
 
 export function usePhonePreview(props: PreviewContent) {
 	const settings = usePreviewSettingsStore();
+	const copy = useArticleCopy(() => {
+		return props.html;
+	});
 	const frame = ref<HTMLIFrameElement>();
 	const stage = ref<HTMLElement>();
 	const scale = ref(1);
 	let observer: ResizeObserver | undefined;
 	let fitRequest: number | undefined;
 	let disposed = false;
+	let releaseDocument: (() => void) | undefined;
 
 	function fit() {
 		if (stage.value?.clientWidth) {
@@ -52,9 +59,23 @@ export function usePhonePreview(props: PreviewContent) {
 		}
 	}
 	function loaded() {
+		releaseDocument?.();
 		updateDocument();
+		const doc = frame.value?.contentDocument;
+		if (!doc) {
+			return;
+		}
+		function copySelection(event: ClipboardEvent) {
+			const body = doc!.querySelector<HTMLElement>('.article-body');
+			if (body) {
+				const html = selectedArticleHtml(body, doc!.getSelection());
+				if (html) {
+					copy.receive(copyEventBody(event, html));
+				}
+			}
+		}
 		// A readonly preview keeps article links from navigating away from the draft.
-		frame.value?.contentDocument?.addEventListener('click', (event) => {
+		function preventNavigation(event: MouseEvent) {
 			const target = event.target;
 			if (
 				target &&
@@ -64,7 +85,13 @@ export function usePhonePreview(props: PreviewContent) {
 			) {
 				event.preventDefault();
 			}
-		});
+		}
+		doc.addEventListener('copy', copySelection);
+		doc.addEventListener('click', preventNavigation);
+		releaseDocument = () => {
+			doc.removeEventListener('copy', copySelection);
+			doc.removeEventListener('click', preventNavigation);
+		};
 	}
 	watch(() => {
 		return [props.html, props.title, props.author, props.date];
@@ -94,6 +121,7 @@ export function usePhonePreview(props: PreviewContent) {
 	});
 	onBeforeUnmount(() => {
 		disposed = true;
+		releaseDocument?.();
 		observer?.disconnect();
 		if (fitRequest !== undefined) {
 			cancelAnimationFrame(fitRequest);
@@ -105,6 +133,7 @@ export function usePhonePreview(props: PreviewContent) {
 		}
 	}
 	return {
+		copy,
 		settings,
 		frame,
 		stage,

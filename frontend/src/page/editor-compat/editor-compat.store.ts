@@ -1,6 +1,8 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import type { Editor } from 'tinymce';
 import { editorSamples } from './samples';
+import { prepareArticleClipboard } from '../../component/editor/article-output';
+import { writeArticleClipboard } from '../../component/editor/copy-clipboard';
 
 export function useEditorCompatibility() {
 	const html = ref<string>(editorSamples[0].html);
@@ -49,22 +51,11 @@ export function useEditorCompatibility() {
 	}
 	async function copy() {
 		try {
-			if (
-				!editor.value ||
-				!navigator.clipboard?.write ||
-				typeof ClipboardItem === 'undefined'
-			) {
+			if (!editor.value) {
 				throw new Error('unsupported');
 			}
-			await navigator.clipboard.write([
-				new ClipboardItem({
-					'text/html': new Blob([editor.value.getContent()], { type: 'text/html' }),
-					'text/plain': new Blob([editor.value.getContent({ format: 'text' })], {
-						type: 'text/plain',
-					}),
-				}),
-			]);
-			message.value = '验证内容已复制，可在接收富文本的编辑区粘贴。';
+			await writeArticleClipboard(prepareArticleClipboard(editor.value.getContent()));
+			message.value = '验证内容已复制，图片已替换为 [图片]，可在接收富文本的编辑区粘贴。';
 			failed.value = false;
 		} catch {
 			message.value = '复制验证失败，请使用支持剪贴板的浏览器与本机地址。';

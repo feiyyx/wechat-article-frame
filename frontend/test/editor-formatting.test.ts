@@ -259,6 +259,39 @@ test.each(['', '-1', '201', '12px', 'Infinity', '1e2'])(
 	},
 );
 
+test('native copy in the real editor keeps only selected content with image placeholders and no undo changes', () => {
+	editor.setContent(
+		'<p style="color:red">之前<img src="https://example.com/image.png">之后</p><p>未选正文</p>',
+	);
+	editor.undoManager.clear();
+	editor.undoManager.add();
+	const paragraph = editor.getBody().querySelector('p')!;
+	const range = editor.dom.createRng();
+	range.selectNodeContents(paragraph);
+	editor.selection.setRng(range);
+	const before = editor.getContent();
+	const undoCount = editor.undoManager.data.length;
+	const data = new Map<string, string>();
+	const event = editor.dispatch('copy', {
+		clipboardData: {
+			clearData: () => {
+				data.clear();
+			},
+			setData: (type: string, value: string) => {
+				data.set(type, value);
+			},
+		},
+	} as ClipboardEvent);
+	expect(event.isDefaultPrevented()).toBe(true);
+	expect([...data.keys()]).toEqual(['text/html', 'text/plain']);
+	expect(data.get('text/plain')).toBe('之前[图片]之后');
+	expect(data.get('text/html')).not.toMatch(/<img|example\.com|未选正文|data-mce/);
+	expect(data.get('text/html')).toContain('color: red');
+	expect(editor.getContent()).toBe(before);
+	expect(editor.undoManager.data.length).toBe(undoCount);
+	expect(editor.selection.getRng().toString()).toBe('之前之后');
+});
+
 test('custom decimal spacing restores the original selection after dialog focus and survives reload', () => {
 	const dialog = jest.spyOn(editor.windowManager, 'open').mockImplementation(() => {
 		return {} as never;
@@ -279,4 +312,34 @@ test('custom decimal spacing restores the original selection after dialog focus 
 	expect(paragraphs[0]!.style.marginBottom).toBe('12.5px');
 	expect(paragraphs[1]!.style.marginBottom).toBe('12.5px');
 	expect(paragraphs[2]!.style.marginBottom).toBe('');
+});
+
+test('copy output re-pastes as internal HTML, keeping intentional backgrounds without persisting clipboard markers', () => {
+	editor.setContent(
+		'<p style="text-align:center"><span style="background-color:#fff0c2;color:red">内部复制</span><img src="https://example.com/image.png"></p>',
+	);
+	const range = editor.dom.createRng();
+	range.selectNodeContents(editor.getBody());
+	editor.selection.setRng(range);
+	const data = new Map<string, string>();
+	editor.dispatch('copy', {
+		clipboardData: {
+			clearData: () => {
+				data.clear();
+			},
+			setData: (type: string, value: string) => {
+				data.set(type, value);
+			},
+		},
+	} as ClipboardEvent);
+	editor.setContent('<p></p>');
+	editor.selection.setCursorLocation(editor.getBody().querySelector('p')!, 0);
+	editor.execCommand('mceInsertClipboardContent', false, { html: data.get('text/html')! });
+	expect(editor.getBody().querySelector('span')?.style.backgroundColor).toBe(
+		'rgb(255, 240, 194)',
+	);
+	expect(editor.getBody().querySelector('p')?.style.textAlign).toBe('center');
+	expect(editor.getContent()).toContain('[图片]');
+	expect(editor.getContent()).not.toMatch(/x-tinymce|<img/);
+	expect([...data.keys()]).toEqual(['text/html', 'text/plain']);
 });

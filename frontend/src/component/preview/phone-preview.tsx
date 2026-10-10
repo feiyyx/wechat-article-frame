@@ -3,6 +3,7 @@ import { previewDevices } from './devices';
 import { previewDocument } from './preview-document';
 import { usePhonePreview } from './phone-preview.store';
 import './phone-preview.scss';
+import ArticleCopy from '../editor/article-copy';
 
 export default defineComponent({
 	name: 'PhonePreview',
@@ -42,6 +43,7 @@ export default defineComponent({
 							{device.width} × {device.height}
 						</span>
 					</div>
+					<ArticleCopy state={page.copy} />
 					<div class="phone-preview-stage" ref={page.stage}>
 						<div
 							class="phone-preview-space"

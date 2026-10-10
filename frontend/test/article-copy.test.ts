@@ -1,0 +1,211 @@
+import {
+	afterEach,
+	beforeEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { defineComponent, h, ref } from 'vue';
+import ArticleCopy from '../src/component/editor/article-copy';
+import { useArticleCopy } from '../src/component/editor/article-copy.store';
+import { copyEventBody } from '../src/component/editor/copy-clipboard';
+
+const originals = {
+	secure: Object.getOwnPropertyDescriptor(window, 'isSecureContext'),
+	clipboard: Object.getOwnPropertyDescriptor(navigator, 'clipboard'),
+	item: Object.getOwnPropertyDescriptor(window, 'ClipboardItem'),
+};
+class TestClipboardItem {
+	constructor(public data: Record<string, Blob>) {
+	}
+}
+const write = jest.fn<(items: TestClipboardItem[]) => Promise<void>>();
+let wrapper: VueWrapper | undefined;
+const source = ref('');
+
+beforeEach(() => {
+	source.value = '<p style="color:red">之前<img src="/private-image">之后</p>';
+	write.mockReset().mockResolvedValue();
+	Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+	Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } });
+	Object.defineProperty(window, 'ClipboardItem', {
+		configurable: true,
+		value: TestClipboardItem,
+	});
+});
+afterEach(() => {
+	wrapper?.unmount();
+	wrapper = undefined;
+	for (const [object, key, original] of [
+		[window, 'isSecureContext', originals.secure],
+		[navigator, 'clipboard', originals.clipboard],
+		[window, 'ClipboardItem', originals.item],
+	] as const) {
+		if (original) {
+			Object.defineProperty(object, key, original);
+		} else {
+			Reflect.deleteProperty(object, key);
+		}
+	}
+	document.getSelection()?.removeAllRanges();
+});
+
+function renderCopy() {
+	wrapper = mount(
+		defineComponent({
+			setup() {
+				const state = useArticleCopy(() => {
+					return source.value;
+				});
+				return () => {
+					return h(ArticleCopy, { state });
+				};
+			},
+		}),
+		{ attachTo: document.body },
+	);
+	return wrapper;
+}
+async function blobText(blob: Blob) {
+	return new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			resolve(String(reader.result));
+		};
+		reader.onerror = reject;
+		reader.readAsText(blob);
+	});
+}
+
+test('formatted copy writes only HTML and plain text and reports success after the promise resolves', async () => {
+	let finish: (() => void) | undefined;
+	write.mockImplementation(() => {
+		return new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+	});
+	const view = renderCopy();
+	await view.get('button').trigger('click');
+	expect(view.text()).not.toContain('已复制');
+	expect(view.get('button').attributes('disabled')).toBeDefined();
+	const data = write.mock.calls[0]![0][0]!.data;
+	expect(Object.keys(data)).toEqual(['text/html', 'text/plain']);
+	expect(await blobText(data['text/html']!)).not.toMatch(/<img|private-image/);
+	expect(await blobText(data['text/plain']!)).toBe('之前[图片]之后');
+	finish!();
+	await flushPromises();
+	expect(view.text()).toContain('1 张图片已替换为 [图片]');
+	expect(source.value).toContain('<img');
+});
+
+test.each([
+	['insecure', '当前地址无法自动复制'],
+	['unsupported', '浏览器不支持带格式复制'],
+	['permission', '浏览器拒绝了剪贴板权限'],
+	['failure', '复制失败'],
+])(
+	'%s copy failure exposes a safe manual HTML and plain text fallback',
+	async (reason, expected) => {
+		if (reason === 'insecure') {
+			Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false });
+		} else if (reason === 'unsupported') {
+			Reflect.deleteProperty(window, 'ClipboardItem');
+		} else {
+			write.mockRejectedValue(
+				reason === 'permission'
+					? new DOMException('denied', 'NotAllowedError')
+					: new Error('private error'),
+			);
+		}
+		const view = renderCopy();
+		await view.get('button').trigger('click');
+		await flushPromises();
+		expect(view.get('[role="alert"]').text()).toContain(expected);
+		expect(view.text()).not.toContain('已复制正文');
+		expect(view.get('.article-copy-body').html()).not.toMatch(/<img|private-image/);
+		expect(view.get<HTMLTextAreaElement>('textarea').element.value).toBe('之前[图片]之后');
+		await view.get('textarea').trigger('focus');
+		expect(view.get<HTMLTextAreaElement>('textarea').element.selectionEnd).toBe(
+			'之前[图片]之后'.length,
+		);
+		expect(source.value).toContain('<img');
+	},
+);
+
+test('manual selection uses the converted snapshot, and the panel remains stable during copy', async () => {
+	write.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+	const view = renderCopy();
+	await view.get('button').trigger('click');
+	await flushPromises();
+	await view.get('.article-copy-manual button').trigger('click');
+	expect(document.getSelection()?.toString()).toBe('之前[图片]之后');
+	const manual = view.get('.article-copy-body').element;
+	const data = new Map<string, string>();
+	const event = new Event('copy', { bubbles: true, cancelable: true });
+	Object.defineProperty(event, 'clipboardData', {
+		value: {
+			clearData: () => {
+				data.clear();
+			},
+			setData: (type: string, value: string) => {
+				data.set(type, value);
+			},
+		},
+	});
+	manual.dispatchEvent(event);
+	await flushPromises();
+	expect(event.defaultPrevented).toBe(true);
+	expect(data.get('text/plain')).toBe('之前[图片]之后');
+	expect(data.get('text/html')).not.toMatch(/<img|private-image/);
+	expect(view.get('.article-copy-body').element).toBe(manual);
+	expect(view.text()).toContain('已手动复制选中的正文');
+});
+
+test('manual copy is available without permission requests and excludes image resources', async () => {
+	const view = renderCopy();
+	await view.get('.article-copy-actions button:nth-child(2)').trigger('click');
+	expect(write).not.toHaveBeenCalled();
+	expect(view.text()).not.toContain('已复制');
+	expect(view.get<HTMLTextAreaElement>('textarea').element.value).toBe('之前[图片]之后');
+	expect(view.get('.article-copy-body').html()).not.toMatch(/<img|private-image/);
+	source.value = '<p>新正文</p>';
+	await view.vm.$nextTick();
+	expect(view.find('.article-copy-manual').exists()).toBe(false);
+});
+
+test('changed drafts and disposed components cannot receive a stale async copy success', async () => {
+	let finish: (() => void) | undefined;
+	write.mockImplementation(() => {
+		return new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+	});
+	const view = renderCopy();
+	await view.get('button').trigger('click');
+	source.value = '<p>后来修改</p>';
+	finish!();
+	await flushPromises();
+	expect(view.text()).not.toContain('已复制正文');
+	await view.get('button').trigger('click');
+	view.unmount();
+	wrapper = undefined;
+	finish!();
+	await flushPromises();
+	expect(source.value).toBe('<p>后来修改</p>');
+});
+
+test('unwritable native clipboard always cancels the original image copy and offers a placeholder snapshot', () => {
+	const preventDefault = jest.fn();
+	const clearData = jest.fn(() => {
+		throw new Error('unwritable');
+	});
+	const result = copyEventBody(
+		{ preventDefault, clipboardData: { clearData } } as unknown as ClipboardEvent,
+		source.value,
+	);
+	expect(preventDefault).toHaveBeenCalled();
+	expect(result.error).toContain('浏览器未允许');
+	expect(result.body.text).toBe('之前[图片]之后');
+	expect(result.body.html).not.toContain('<img');
+});

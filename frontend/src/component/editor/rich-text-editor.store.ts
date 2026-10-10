@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Editor } from 'tinymce';
 import { createEditorOptions } from './editor-options';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
+import { useArticleCopy } from './article-copy.store';
 
 const noticeMessages: Record<HtmlNotice, string> = {
 	unsafe: '已移除不支持的标签、事件属性或危险地址。',
@@ -22,6 +23,7 @@ export function useRichTextEditor(
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
 	const pasteMessage = ref('');
+	const copy = useArticleCopy(currentHtml);
 	const init = createEditorOptions(
 		() => {
 			return preservePasteBackground.value;
@@ -47,6 +49,7 @@ export function useRichTextEditor(
 				.filter(Boolean)
 				.join(' ');
 		},
+		copy.receive,
 	);
 	const loading = ref(true);
 	const error = ref('');
@@ -91,6 +94,7 @@ export function useRichTextEditor(
 		}
 	}
 	return {
+		copy,
 		init,
 		loading,
 		error,

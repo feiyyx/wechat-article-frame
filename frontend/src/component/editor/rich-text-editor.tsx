@@ -4,6 +4,7 @@ import type { Editor } from 'tinymce';
 import UiNotice from '../ui/notice';
 import { editorAssetRoot } from './editor-options';
 import { useRichTextEditor } from './rich-text-editor.store';
+import ArticleCopy from './article-copy';
 
 export default defineComponent({
 	name: 'RichTextEditor',
@@ -76,6 +77,7 @@ export default defineComponent({
 						HTML 源码会直接显示为文字。
 					</p>
 					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
+					<ArticleCopy state={state.copy} />
 					<TinyEditor
 						init={state.init}
 						licenseKey="gpl"

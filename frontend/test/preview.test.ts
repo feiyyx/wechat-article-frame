@@ -126,6 +126,55 @@ test('live content patches preserve the frame document and reading container', a
 	expect(click.defaultPrevented).toBe(true);
 });
 
+test('preview native selection copies only the body, keeps displayed images and releases handlers on unmount', async () => {
+	wrapper = mount(PhonePreview, {
+		attachTo: document.body,
+		props: {
+			html: '<p style="color:red">之前<img src="/private-image">之后</p>',
+			title: '预览专用标题',
+		},
+		global: { plugins: [createPinia()] },
+	});
+	const frame = wrapper.get<HTMLIFrameElement>('iframe').element;
+	const doc = frame.contentDocument!;
+	doc.open();
+	doc.write(previewDocument);
+	doc.close();
+	await wrapper.get('iframe').trigger('load');
+	const range = doc.createRange();
+	range.selectNodeContents(doc.querySelector('.reading-scroll')!);
+	doc.getSelection()!.removeAllRanges();
+	doc.getSelection()!.addRange(range);
+	const data = new Map<string, string>();
+	const copy = () => {
+		const event = new Event('copy', { bubbles: true, cancelable: true });
+		Object.defineProperty(event, 'clipboardData', {
+			value: {
+				clearData: () => {
+					data.clear();
+				},
+				setData: (type: string, value: string) => {
+					data.set(type, value);
+				},
+			},
+		});
+		doc.dispatchEvent(event);
+		return event;
+	};
+	expect(copy().defaultPrevented).toBe(true);
+	expect(data.get('text/plain')).toBe('之前[图片]之后');
+	expect(data.get('text/html')).not.toMatch(/<img|private-image|预览专用标题|预览示意|当前草稿/);
+	expect(data.get('text/html')).toContain('color: red');
+	expect(doc.querySelector('.article-body img')?.getAttribute('src')).toBe('/private-image');
+	await wrapper.vm.$nextTick();
+	expect(wrapper.text()).toContain('1 张图片已替换为 [图片]');
+	wrapper.unmount();
+	wrapper = undefined;
+	data.clear();
+	expect(copy().defaultPrevented).toBe(false);
+	expect(data.size).toBe(0);
+});
+
 test('adding a title to an existing session preserves its body draft', async () => {
 	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
 	});
@@ -143,6 +192,8 @@ test('adding a title to an existing session preserves its body draft', async () 
 });
 
 test('split preview follows edits, changes device, and closes without remounting the editor', async () => {
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
 	const pinia = createPinia();
 	const router = createAppRouter(createMemoryHistory());
 	await router.push('/editor');
