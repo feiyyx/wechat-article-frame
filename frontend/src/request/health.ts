@@ -1,6 +1,8 @@
 export async function requestHealth(signal: AbortSignal): Promise<string> {
 	const response = await fetch('/api/health', { signal, cache: 'no-store' });
-	if (!response.ok) throw new Error('服务返回异常。');
+	if (!response.ok) {
+		throw new Error('服务返回异常。');
+	}
 	const body: unknown = await response.json();
 	if (
 		!body ||

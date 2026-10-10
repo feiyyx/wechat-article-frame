@@ -17,11 +17,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory('/')) 
 	return createRouter({
 		history,
 		routes: [
-			...navigation.map((item) => ({
-				path: item.path,
-				name: item.key,
-				component: pages[item.key] ?? WorkspacePage,
-			})),
+			...navigation.map((item) => {
+				return {
+					path: item.path,
+					name: item.key,
+					component: pages[item.key] ?? WorkspacePage,
+				};
+			}),
 			{
 				path: '/dev/editor-compatibility',
 				name: 'editor-compatibility',
@@ -29,6 +31,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory('/')) 
 			},
 			{ path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound },
 		],
-		scrollBehavior: () => ({ top: 0 }),
+		scrollBehavior: () => {
+			return { top: 0 };
+		},
 	});
 }

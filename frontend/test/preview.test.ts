@@ -1,4 +1,9 @@
-import { afterEach, expect, jest, test } from '@jest/globals';
+import {
+	afterEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
@@ -11,10 +16,18 @@ import { previewDocument, sanitizePreviewHtml } from '../src/component/preview/p
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-jest.mock('../src/component/editor/rich-text-editor', () => ({
-	__esModule: true,
-	default: { name: 'RichTextEditor', props: ['modelValue'], render: () => null },
-}));
+jest.mock('../src/component/editor/rich-text-editor', () => {
+	return {
+		__esModule: true,
+		default: {
+			name: 'RichTextEditor',
+			props: ['modelValue'],
+			render: () => {
+				return null;
+			},
+		},
+	};
+});
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => {
@@ -33,7 +46,8 @@ test('preview restores the reported paragraph alignment when only the span carri
 });
 
 test('publication titles sync to both previews and stay separate from body headings and templates', async () => {
-	jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
 	const pinia = createPinia();
 	const router = createAppRouter(createMemoryHistory());
 	await router.push('/editor');
@@ -86,7 +100,9 @@ test('live content patches preserve the frame document and reading container', a
 		global: { plugins: [createPinia()] },
 	});
 	const frame = wrapper.get('iframe').element;
-	if (!(frame instanceof HTMLIFrameElement)) throw new Error('Missing phone iframe');
+	if (!(frame instanceof HTMLIFrameElement)) {
+		throw new Error('Missing phone iframe');
+	}
 	const doc = frame.contentDocument!;
 	// jsdom does not parse srcdoc; construct the same static document for this DOM boundary check.
 	doc.open();
@@ -111,7 +127,8 @@ test('live content patches preserve the frame document and reading container', a
 });
 
 test('adding a title to an existing session preserves its body draft', async () => {
-	jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
 	const pinia = createPinia();
 	const draft = useEditorDraftStore(pinia);
 	draft.update('article', '<p>已写好的正文</p>');

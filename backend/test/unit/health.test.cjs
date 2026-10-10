@@ -8,12 +8,14 @@ function createBusiness(inspect) {
 
 describe('health business unit checks', () => {
 	it('basic response omits internal runtime details and extra service fields', async () => {
-		const business = createBusiness(async () => ({
-			checkedAt: '2026-10-08T12:00:00.000Z',
-			nodeVersion: 'private-version',
-			uptimeSeconds: 42,
-			privatePath: '/private/qa-only',
-		}));
+		const business = createBusiness(async () => {
+			return {
+				checkedAt: '2026-10-08T12:00:00.000Z',
+				nodeVersion: 'private-version',
+				uptimeSeconds: 42,
+				privatePath: '/private/qa-only',
+			};
+		});
 		const result = await business.check('basic');
 		assert.equal(result.checkedAt, '2026-10-08T12:00:00.000Z');
 		assert.equal(result.runtime, undefined);
@@ -27,8 +29,12 @@ describe('health business unit checks', () => {
 			throw failure;
 		});
 		await assert.rejects(
-			() => business.check('basic'),
-			(error) => error === failure,
+			() => {
+				return business.check('basic');
+			},
+			(error) => {
+				return error === failure;
+			},
 		);
 	});
 });

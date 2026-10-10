@@ -12,22 +12,33 @@ let closing = false;
 
 function stopChild(child, signal = 'SIGTERM') {
 	try {
-		if (process.platform === 'win32') child.kill(signal);
-		else process.kill(-child.pid, signal);
+		if (process.platform === 'win32') {
+			child.kill(signal);
+		} else {
+			process.kill(-child.pid, signal);
+		}
 	} catch (error) {
-		if (error.code !== 'ESRCH') console.error(error.message);
+		if (error.code !== 'ESRCH') {
+			console.error(error.message);
+		}
 	}
 }
 
 function shutdown(exitCode) {
-	if (closing) return;
+	if (closing) {
+		return;
+	}
 	closing = true;
 	clearInterval(parentWatch);
 	// Keep the group IDs even if npm exits before its server descendants.
 	const groups = [...children];
-	for (const child of groups) stopChild(child);
+	for (const child of groups) {
+		stopChild(child);
+	}
 	setTimeout(() => {
-		for (const child of groups) stopChild(child, 'SIGKILL');
+		for (const child of groups) {
+			stopChild(child, 'SIGKILL');
+		}
 		process.exit(exitCode);
 	}, 5000);
 }
@@ -38,7 +49,9 @@ const parentWatch = setInterval(() => {
 	try {
 		process.kill(parentPid, 0);
 	} catch (error) {
-		if (error.code === 'ESRCH') shutdown(1);
+		if (error.code === 'ESRCH') {
+			shutdown(1);
+		}
 	}
 }, 500);
 parentWatch.unref();
@@ -61,8 +74,11 @@ function runWorkspace(workspace) {
 		child.once('exit', (code, signal) => {
 			stopChild(child);
 			children.delete(child);
-			if (code === 0) resolve();
-			else reject(new Error(`${workspace} 的 ${command} 已终止（${signal ?? code}）。`));
+			if (code === 0) {
+				resolve();
+			} else {
+				reject(new Error(`${workspace} 的 ${command} 已终止（${signal ?? code}）。`));
+			}
 		});
 	});
 }
@@ -92,19 +108,26 @@ try {
 	if (missing.length) {
 		throw new Error(
 			missing
-				.map(
-					(name) =>
-						`${name} 的 ${command} 尚未配置，将在 ${name === 'frontend' ? 'C02' : 'C03'} 接通。`,
-				)
+				.map((name) => {
+					return `${name} 的 ${command} 尚未配置，将在 ${name === 'frontend' ? 'C02' : 'C03'} 接通。`;
+				})
 				.join('\n'),
 		);
 	}
-	if (command === 'dev') await Promise.all(workspaces.map(runWorkspace));
-	else for (const workspace of workspaces) await runWorkspace(workspace);
+	if (command === 'dev') {
+		await Promise.all(workspaces.map(runWorkspace));
+	} else {
+		for (const workspace of workspaces) {
+			await runWorkspace(workspace);
+		}
+	}
 } catch (error) {
 	if (!closing) {
 		console.error(error.message);
-		if (children.size) shutdown(1);
-		else process.exitCode = 1;
+		if (children.size) {
+			shutdown(1);
+		} else {
+			process.exitCode = 1;
+		}
 	}
 }

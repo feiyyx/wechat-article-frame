@@ -10,25 +10,37 @@ test('valid health response is accepted', async () => {
 });
 
 test.each([
-	{ name: 'HTTP failure', response: { ok: false, json: async () => ({}) } },
+	{
+		name: 'HTTP failure',
+		response: {
+			ok: false,
+			json: async () => {
+				return {};
+			},
+		},
+	},
 	{
 		name: 'wrong service',
 		response: {
 			ok: true,
-			json: async () => ({
-				success: true,
-				data: { service: 'other', status: 'ok', checkedAt: '2026-10-08T12:00:00.000Z' },
-			}),
+			json: async () => {
+				return {
+					success: true,
+					data: { service: 'other', status: 'ok', checkedAt: '2026-10-08T12:00:00.000Z' },
+				};
+			},
 		},
 	},
 	{
 		name: 'invalid timestamp',
 		response: {
 			ok: true,
-			json: async () => ({
-				success: true,
-				data: { service: 'wechat-article-frame', status: 'ok', checkedAt: 'invalid' },
-			}),
+			json: async () => {
+				return {
+					success: true,
+					data: { service: 'wechat-article-frame', status: 'ok', checkedAt: 'invalid' },
+				};
+			},
 		},
 	},
 ])('$name is not treated as a successful connection', async ({ response }) => {

@@ -1,4 +1,10 @@
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import {
+	afterEach,
+	beforeEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
@@ -60,12 +66,13 @@ test('connection polling stops when the page is unmounted', async () => {
 
 test('unmounting aborts an in-flight request and clears its timeout', async () => {
 	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
-	fetchMock.mockImplementation(
-		(_input, options) =>
-			new Promise((_resolve, reject) => {
-				options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-			}),
-	);
+	fetchMock.mockImplementation((_input, options) => {
+		return new Promise((_resolve, reject) => {
+			options?.signal?.addEventListener('abort', () => {
+				return reject(new Error('aborted'));
+			});
+		});
+	});
 	const home = openHome();
 	const signal = fetchMock.mock.calls[0]?.[1]?.signal;
 	expect(signal?.aborted).toBe(false);

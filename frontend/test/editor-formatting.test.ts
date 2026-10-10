@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, jest, test } from '@jest/globals';
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import type { Editor, TinyMCE } from 'tinymce';
 import {
 	paragraphSpacingFormats,
@@ -26,11 +33,17 @@ const originalRangeBounds = Object.getOwnPropertyDescriptor(
 beforeAll(async () => {
 	Object.defineProperty(window, 'matchMedia', {
 		configurable: true,
-		value: () => ({ matches: false }),
+		value: () => {
+			return { matches: false };
+		},
 	});
 	Object.defineProperty(globalThis, 'CSS', {
 		configurable: true,
-		value: { escape: (value: string) => value },
+		value: {
+			escape: (value: string) => {
+				return value;
+			},
+		},
 	});
 	// jsdom has ranges but does not implement inherited contenteditable semantics.
 	Object.defineProperty(HTMLElement.prototype, 'contentEditable', {
@@ -50,11 +63,15 @@ beforeAll(async () => {
 	});
 	Object.defineProperty(Range.prototype, 'getClientRects', {
 		configurable: true,
-		value: () => [],
+		value: () => {
+			return [];
+		},
 	});
 	Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
 		configurable: true,
-		value: () => new DOMRect(),
+		value: () => {
+			return new DOMRect();
+		},
 	});
 	tiny = (await import('tinymce')).default;
 	jest.requireActual('tinymce/models/dom/model');
@@ -77,22 +94,36 @@ beforeAll(async () => {
 afterAll(() => {
 	editor?.remove();
 	document.body.replaceChildren();
-	if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
-	else Reflect.deleteProperty(window, 'matchMedia');
-	if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss);
-	else Reflect.deleteProperty(globalThis, 'CSS');
-	if (originalEditable)
+	if (originalMatchMedia) {
+		Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+	} else {
+		Reflect.deleteProperty(window, 'matchMedia');
+	}
+	if (originalCss) {
+		Object.defineProperty(globalThis, 'CSS', originalCss);
+	} else {
+		Reflect.deleteProperty(globalThis, 'CSS');
+	}
+	if (originalEditable) {
 		Object.defineProperty(HTMLElement.prototype, 'isContentEditable', originalEditable);
-	else Reflect.deleteProperty(HTMLElement.prototype, 'isContentEditable');
-	if (originalContentEditable)
+	} else {
+		Reflect.deleteProperty(HTMLElement.prototype, 'isContentEditable');
+	}
+	if (originalContentEditable) {
 		Object.defineProperty(HTMLElement.prototype, 'contentEditable', originalContentEditable);
-	else Reflect.deleteProperty(HTMLElement.prototype, 'contentEditable');
-	if (originalRangeRects)
+	} else {
+		Reflect.deleteProperty(HTMLElement.prototype, 'contentEditable');
+	}
+	if (originalRangeRects) {
 		Object.defineProperty(Range.prototype, 'getClientRects', originalRangeRects);
-	else Reflect.deleteProperty(Range.prototype, 'getClientRects');
-	if (originalRangeBounds)
+	} else {
+		Reflect.deleteProperty(Range.prototype, 'getClientRects');
+	}
+	if (originalRangeBounds) {
 		Object.defineProperty(Range.prototype, 'getBoundingClientRect', originalRangeBounds);
-	else Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+	} else {
+		Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+	}
 });
 
 beforeEach(() => {
@@ -110,7 +141,9 @@ beforeEach(() => {
 
 function openMenu(name: string) {
 	const button = editor.ui.registry.getAll().buttons[name];
-	if (!button || !('fetch' in button)) throw new Error('Expected spacing menu');
+	if (!button || !('fetch' in button)) {
+		throw new Error('Expected spacing menu');
+	}
 	let items: Parameters<Parameters<typeof button.fetch>[0]>[0] = [];
 	button.fetch(
 		(result) => {
@@ -119,16 +152,19 @@ function openMenu(name: string) {
 		{ pattern: '' },
 		{} as never,
 	);
-	if (typeof items === 'string') throw new Error('Expected menu items');
+	if (typeof items === 'string') {
+		throw new Error('Expected menu items');
+	}
 	return items;
 }
 
 function choose(name: string, text: string) {
-	const item = openMenu(name).find(
-		(entry) => typeof entry !== 'string' && 'text' in entry && entry.text === text,
-	);
-	if (!item || typeof item === 'string' || !('onAction' in item))
+	const item = openMenu(name).find((entry) => {
+		return typeof entry !== 'string' && 'text' in entry && entry.text === text;
+	});
+	if (!item || typeof item === 'string' || !('onAction' in item)) {
 		throw new Error('Missing menu action');
+	}
 	item.onAction?.({} as never);
 }
 
@@ -168,8 +204,8 @@ test('the editor undo and redo shortcuts include custom paragraph spacing', () =
 	const before = editor.getContent();
 	choose('paragraphafter', '16 px');
 	const after = editor.getContent();
-	const shortcut = (shiftKey: boolean) =>
-		editor.dispatch(
+	const shortcut = (shiftKey: boolean) => {
+		return editor.dispatch(
 			'keydown',
 			new KeyboardEvent('keydown', {
 				key: shiftKey ? 'Z' : 'z',
@@ -179,6 +215,7 @@ test('the editor undo and redo shortcuts include custom paragraph spacing', () =
 				ctrlKey: !tiny.Env.os.isMacOS(),
 			}),
 		);
+	};
 	shortcut(false);
 	expect(editor.getContent()).toBe(before);
 	shortcut(true);
@@ -197,15 +234,21 @@ test('a collapsed caret applies spacing to its paragraph only', () => {
 test.each(['', '-1', '201', '12px', 'Infinity', '1e2'])(
 	'custom spacing rejects invalid input %j without changing the body',
 	(pixels) => {
-		const dialog = jest
-			.spyOn(editor.windowManager, 'open')
-			.mockImplementation(() => ({}) as never);
-		const alert = jest.spyOn(editor.windowManager, 'alert').mockImplementation(() => {});
+		const dialog = jest.spyOn(editor.windowManager, 'open').mockImplementation(() => {
+			return {} as never;
+		});
+		const alert = jest.spyOn(editor.windowManager, 'alert').mockImplementation(() => {
+		});
 		choose('paragraphafter', '自定义…');
 		const spec = dialog.mock.calls[0]![0];
 		const before = editor.getContent();
 		const close = jest.fn();
-		spec.onSubmit?.({ getData: () => ({ pixels }), close } as never);
+		spec.onSubmit?.({
+			getData: () => {
+				return { pixels };
+			},
+			close,
+		} as never);
 		expect(alert).toHaveBeenCalled();
 		expect(close).not.toHaveBeenCalled();
 		expect(editor.getContent()).toBe(before);
@@ -213,11 +256,18 @@ test.each(['', '-1', '201', '12px', 'Infinity', '1e2'])(
 );
 
 test('custom decimal spacing restores the original selection after dialog focus and survives reload', () => {
-	const dialog = jest.spyOn(editor.windowManager, 'open').mockImplementation(() => ({}) as never);
+	const dialog = jest.spyOn(editor.windowManager, 'open').mockImplementation(() => {
+		return {} as never;
+	});
 	choose('paragraphafter', '自定义…');
 	const spec = dialog.mock.calls[0]![0];
 	editor.selection.setCursorLocation(editor.getBody().querySelector('h2')!.firstChild!, 0);
-	spec.onSubmit?.({ getData: () => ({ pixels: '12.5' }), close: jest.fn() } as never);
+	spec.onSubmit?.({
+		getData: () => {
+			return { pixels: '12.5' };
+		},
+		close: jest.fn(),
+	} as never);
 	const html = editor.getContent();
 	editor.setContent(html);
 	expect(editor.getBody().querySelector('h2')?.style.marginBottom).toBe('');

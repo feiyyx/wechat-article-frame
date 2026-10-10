@@ -26,7 +26,9 @@ export function useEditorCompatibility() {
 	function loadSample(event: Event) {
 		const select = event.target;
 		if (select instanceof HTMLSelectElement) {
-			const sample = editorSamples.find((item) => item.key === select.value);
+			const sample = editorSamples.find((item) => {
+				return item.key === select.value;
+			});
 			if (sample) {
 				html.value = sample.html;
 				serialized.value = '';
@@ -51,8 +53,9 @@ export function useEditorCompatibility() {
 				!editor.value ||
 				!navigator.clipboard?.write ||
 				typeof ClipboardItem === 'undefined'
-			)
+			) {
 				throw new Error('unsupported');
+			}
 			await navigator.clipboard.write([
 				new ClipboardItem({
 					'text/html': new Blob([editor.value.getContent()], { type: 'text/html' }),

@@ -1,4 +1,9 @@
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	watch,
+} from 'vue';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { sanitizePreviewHtml } from './preview-document';
 
@@ -19,16 +24,21 @@ export function usePhonePreview(props: PreviewContent) {
 	let disposed = false;
 
 	function fit() {
-		if (stage.value?.clientWidth)
+		if (stage.value?.clientWidth) {
 			scale.value = Math.min(1, stage.value.clientWidth / (settings.device.width + 20));
+		}
 	}
 	function updateDocument() {
 		const doc = frame.value?.contentDocument;
 		const body = doc?.querySelector('.article-body');
-		if (disposed || !body) return;
+		if (disposed || !body) {
+			return;
+		}
 		// Only the article body changes; iframe, reading container and scroll offset stay intact.
 		const html = sanitizePreviewHtml(props.html);
-		if (body.innerHTML !== html) body.innerHTML = html;
+		if (body.innerHTML !== html) {
+			body.innerHTML = html;
+		}
 		const fields: readonly [string, string][] = [
 			['.article-title', props.title],
 			['.article-author', props.author],
@@ -36,7 +46,9 @@ export function usePhonePreview(props: PreviewContent) {
 		];
 		for (const [selector, text] of fields) {
 			const element = doc?.querySelector(selector);
-			if (element) element.textContent = text;
+			if (element) {
+				element.textContent = text;
+			}
 		}
 	}
 	function loaded() {
@@ -49,18 +61,29 @@ export function usePhonePreview(props: PreviewContent) {
 				'closest' in target &&
 				typeof target.closest === 'function' &&
 				target.closest('a')
-			)
+			) {
 				event.preventDefault();
+			}
 		});
 	}
-	watch(() => [props.html, props.title, props.author, props.date], updateDocument);
-	watch(() => settings.deviceId, fit, { flush: 'post' });
+	watch(() => {
+		return [props.html, props.title, props.author, props.date];
+	}, updateDocument);
+	watch(
+		() => {
+			return settings.deviceId;
+		},
+		fit,
+		{ flush: 'post' },
+	);
 	onMounted(() => {
 		fit();
 		if (typeof ResizeObserver !== 'undefined' && stage.value) {
 			// Apply scale outside the observer delivery; scaling also changes the stage height.
 			observer = new ResizeObserver(() => {
-				if (fitRequest !== undefined) return;
+				if (fitRequest !== undefined) {
+					return;
+				}
 				fitRequest = requestAnimationFrame(() => {
 					fitRequest = undefined;
 					fit();
@@ -72,10 +95,21 @@ export function usePhonePreview(props: PreviewContent) {
 	onBeforeUnmount(() => {
 		disposed = true;
 		observer?.disconnect();
-		if (fitRequest !== undefined) cancelAnimationFrame(fitRequest);
+		if (fitRequest !== undefined) {
+			cancelAnimationFrame(fitRequest);
+		}
 	});
 	function selectDevice(event: Event) {
-		if (event.target instanceof HTMLSelectElement) settings.selectDevice(event.target.value);
+		if (event.target instanceof HTMLSelectElement) {
+			settings.selectDevice(event.target.value);
+		}
 	}
-	return { settings, frame, stage, scale, loaded, selectDevice };
+	return {
+		settings,
+		frame,
+		stage,
+		scale,
+		loaded,
+		selectDevice,
+	};
 }

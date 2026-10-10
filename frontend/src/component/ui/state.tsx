@@ -6,7 +6,12 @@ const labels = {
 	empty: '暂无内容',
 	error: '暂时无法显示内容',
 };
-const marks = { pending: '◷', loading: '↻', empty: '○', error: '!' };
+const marks = {
+	pending: '◷',
+	loading: '↻',
+	empty: '○',
+	error: '!',
+};
 
 export default defineComponent({
 	name: 'UiState',
@@ -16,20 +21,22 @@ export default defineComponent({
 		description: String,
 	},
 	setup(props, { slots }) {
-		return () => (
-			<section
-				class={['ui-state', `ui-state--${props.kind}`]}
-				data-state={props.kind}
-				role={props.kind === 'error' ? 'alert' : 'status'}
-				aria-busy={props.kind === 'loading'}
-			>
-				<span class="ui-state-mark" aria-hidden="true">
-					{marks[props.kind]}
-				</span>
-				<h2>{props.title || labels[props.kind]}</h2>
-				{props.description && <p>{props.description}</p>}
-				{slots.default && <div class="ui-state-actions">{slots.default()}</div>}
-			</section>
-		);
+		return () => {
+			return (
+				<section
+					class={['ui-state', `ui-state--${props.kind}`]}
+					data-state={props.kind}
+					role={props.kind === 'error' ? 'alert' : 'status'}
+					aria-busy={props.kind === 'loading'}
+				>
+					<span class="ui-state-mark" aria-hidden="true">
+						{marks[props.kind]}
+					</span>
+					<h2>{props.title || labels[props.kind]}</h2>
+					{props.description && <p>{props.description}</p>}
+					{slots.default && <div class="ui-state-actions">{slots.default()}</div>}
+				</section>
+			);
+		};
 	},
 });

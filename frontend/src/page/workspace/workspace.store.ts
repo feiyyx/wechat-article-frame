@@ -17,14 +17,33 @@ const actions: Record<string, string> = {
 
 export function useWorkspacePage() {
 	const route = useRoute();
-	const kind = computed(() => (route.query.kind === 'template' ? 'template' : 'article'));
-	const title = computed(() => getPageTitle(route.name, kind.value));
-	const description = computed(() => descriptions[String(route.name)] ?? '该功能即将开放。');
-	const supportsKind = computed(() => route.name === 'editor' || route.name === 'preview');
-	const actionLabel = computed(() => actions[String(route.name)] ?? '继续');
-	const kindLink = (value: 'article' | 'template') => ({
-		path: route.path,
-		query: { ...route.query, kind: value },
+	const kind = computed(() => {
+		return route.query.kind === 'template' ? 'template' : 'article';
 	});
-	return { title, description, kind, supportsKind, actionLabel, kindLink };
+	const title = computed(() => {
+		return getPageTitle(route.name, kind.value);
+	});
+	const description = computed(() => {
+		return descriptions[String(route.name)] ?? '该功能即将开放。';
+	});
+	const supportsKind = computed(() => {
+		return route.name === 'editor' || route.name === 'preview';
+	});
+	const actionLabel = computed(() => {
+		return actions[String(route.name)] ?? '继续';
+	});
+	const kindLink = (value: 'article' | 'template') => {
+		return {
+			path: route.path,
+			query: { ...route.query, kind: value },
+		};
+	};
+	return {
+		title,
+		description,
+		kind,
+		supportsKind,
+		actionLabel,
+		kindLink,
+	};
 }

@@ -11,15 +11,21 @@ export function useRichTextEditor(
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
 	const init = createEditorOptions(
-		() => preservePasteBackground.value,
-		() => recognizeWechatTitle.value,
+		() => {
+			return preservePasteBackground.value;
+		},
+		() => {
+			return recognizeWechatTitle.value;
+		},
 	);
 	const loading = ref(true);
 	const error = ref('');
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 	let alive = true;
 	onMounted(() => {
-		if (!loading.value) return;
+		if (!loading.value) {
+			return;
+		}
 		timeout = setTimeout(() => {
 			error.value = '编辑器加载失败，请刷新页面重试。';
 			loading.value = false;
@@ -39,16 +45,20 @@ export function useRichTextEditor(
 		loading.value = false;
 		error.value = '';
 		const html = editor.getContent();
-		if (html !== currentHtml()) publish(html);
+		if (html !== currentHtml()) {
+			publish(html);
+		}
 		reportReady(editor);
 	}
 	function updateBackground(event: Event) {
-		if (event.target instanceof HTMLInputElement)
+		if (event.target instanceof HTMLInputElement) {
 			preservePasteBackground.value = event.target.checked;
+		}
 	}
 	function updateHeadingRecognition(event: Event) {
-		if (event.target instanceof HTMLInputElement)
+		if (event.target instanceof HTMLInputElement) {
 			recognizeWechatTitle.value = event.target.checked;
+		}
 	}
 	return {
 		init,

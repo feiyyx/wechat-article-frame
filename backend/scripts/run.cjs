@@ -4,7 +4,9 @@ const { loadEnvFile } = require('node:process');
 
 const root = path.resolve(__dirname, '..');
 const envFile = path.join(root, '.env');
-if (existsSync(envFile)) loadEnvFile(envFile);
+if (existsSync(envFile)) {
+	loadEnvFile(envFile);
+}
 process.env.DATA_DIR = path.resolve(root, process.env.DATA_DIR ?? '../data');
 
 const port = Number(process.env.PORT ?? 7001);
@@ -27,9 +29,15 @@ if (process.argv[2] === 'dev') {
 	require(bin);
 } else if (process.argv[2] === 'start') {
 	const baseDir = path.join(root, 'dist');
-	if (!existsSync(path.join(baseDir, 'package.json')))
+	if (!existsSync(path.join(baseDir, 'package.json'))) {
 		throw new Error('请先执行 npm run build:backend。');
-	require('egg').startCluster({ baseDir, port, hostname, workers: 1 });
+	}
+	require('egg').startCluster({
+		baseDir,
+		port,
+		hostname,
+		workers: 1,
+	});
 } else {
 	throw new Error('使用 npm run dev:backend 或在 backend 工作区执行 npm start。');
 }

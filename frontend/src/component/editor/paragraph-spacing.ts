@@ -6,14 +6,16 @@ const spacingControls = [
 ] as const;
 
 export const paragraphSpacingFormats: RawEditorOptions['formats'] = Object.fromEntries(
-	spacingControls.map(({ name, property }) => [
-		name,
-		{
-			selector: 'p,h1,h2,h3,h4,h5,h6,li,td,th,div',
-			styles: { [property]: '%value' },
-			remove_similar: true,
-		},
-	]),
+	spacingControls.map(({ name, property }) => {
+		return [
+			name,
+			{
+				selector: 'p,h1,h2,h3,h4,h5,h6,li,td,th,div',
+				styles: { [property]: '%value' },
+				remove_similar: true,
+			},
+		];
+	}),
 );
 
 export function registerParagraphSpacing(editor: Editor) {
@@ -28,19 +30,32 @@ export function registerParagraphSpacing(editor: Editor) {
 					editor.focus();
 					editor.selection.moveToBookmark(bookmark);
 					editor.undoManager.transact(() => {
-						if (value) editor.formatter.apply(name, { value });
-						else editor.formatter.remove(name, {}, undefined, true);
+						if (value) {
+							editor.formatter.apply(name, { value });
+						} else {
+							editor.formatter.remove(name, {}, undefined, true);
+						}
 					});
 					editor.nodeChanged();
 				};
 				callback([
-					{ type: 'menuitem', text: '恢复默认', onAction: () => apply('') },
-					...[0, 4, 8, 12, 16, 24, 32].map((pixels) => ({
-						type: 'togglemenuitem' as const,
-						text: `${pixels} px`,
-						active: editor.formatter.match(name, { value: `${pixels}px` }),
-						onAction: () => apply(`${pixels}px`),
-					})),
+					{
+						type: 'menuitem',
+						text: '恢复默认',
+						onAction: () => {
+							return apply('');
+						},
+					},
+					...[0, 4, 8, 12, 16, 24, 32].map((pixels) => {
+						return {
+							type: 'togglemenuitem' as const,
+							text: `${pixels} px`,
+							active: editor.formatter.match(name, { value: `${pixels}px` }),
+							onAction: () => {
+								return apply(`${pixels}px`);
+							},
+						};
+					}),
 					{
 						type: 'menuitem',
 						text: '自定义…',

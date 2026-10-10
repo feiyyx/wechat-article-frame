@@ -2,7 +2,9 @@ const { defineConfig, globalIgnores } = require('eslint/config');
 const js = require('@eslint/js');
 const tseslint = require('typescript-eslint');
 const globals = require('globals');
-const prettierRecommended = require('eslint-plugin-prettier/recommended');
+const stylistic = require('@stylistic/eslint-plugin');
+
+const indentationRules = stylistic.configs.customize({ indent: 'tab', semi: true }).rules;
 
 const unusedVariables = {
 	argsIgnorePattern: '^_',
@@ -38,5 +40,38 @@ module.exports = defineConfig(
 		files: ['frontend/**/*.{ts,tsx}'],
 		languageOptions: { globals: { ...globals.browser, module: 'readonly' } },
 	},
-	prettierRecommended,
+	{
+		plugins: { '@stylistic': stylistic },
+		rules: {
+			'arrow-body-style': ['error', 'always'],
+			curly: ['error', 'all'],
+			'@stylistic/indent': indentationRules['@stylistic/indent'],
+			'@stylistic/indent-binary-ops': indentationRules['@stylistic/indent-binary-ops'],
+			'@stylistic/jsx-indent-props': indentationRules['@stylistic/jsx-indent-props'],
+			'@stylistic/no-trailing-spaces': 'error',
+			'@stylistic/comma-dangle': ['error', 'always-multiline'],
+			'@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+			'@stylistic/curly-newline': [
+				'error',
+				{
+					consistent: true,
+					ArrowFunctionExpression: 'always',
+					FunctionDeclaration: 'always',
+					FunctionExpression: 'always',
+					Property: 'always',
+				},
+			],
+			'@stylistic/exp-list-style': [
+				'error',
+				{
+					overrides: {
+						'{}': { singleLine: { spacing: 'always', maxItems: 3 } },
+						'[]': 'off',
+						'()': 'off',
+						'<>': 'off',
+					},
+				},
+			],
+		},
+	},
 );

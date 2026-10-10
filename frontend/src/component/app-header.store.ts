@@ -4,7 +4,9 @@ import { getPageTitle, navigation } from '../router/navigation';
 
 export function useAppHeader() {
 	const route = useRoute();
-	const title = computed(() => getPageTitle(route.name, route.query.kind));
+	const title = computed(() => {
+		return getPageTitle(route.name, route.query.kind);
+	});
 	watch(
 		title,
 		(value) => {

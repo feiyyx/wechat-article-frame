@@ -12,10 +12,12 @@ export default class HealthController extends Controller {
 				400,
 				'INVALID_PARAMETER',
 				'请求参数不正确。',
-				parsed.error.issues.map((issue) => ({
-					field: issue.path.join('.'),
-					message: issue.message,
-				})),
+				parsed.error.issues.map((issue) => {
+					return {
+						field: issue.path.join('.'),
+						message: issue.message,
+					};
+				}),
 			);
 		}
 		const data = await this.ctx.business.health.check(parsed.data.detail ?? 'basic');

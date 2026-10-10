@@ -1,4 +1,10 @@
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import {
+	afterEach,
+	beforeEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
@@ -6,10 +12,17 @@ import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { fetchMock, healthyResponse } from './setup';
 
-jest.mock('../src/component/editor/rich-text-editor', () => ({
-	__esModule: true,
-	default: { name: 'RichTextEditor', render: () => null },
-}));
+jest.mock('../src/component/editor/rich-text-editor', () => {
+	return {
+		__esModule: true,
+		default: {
+			name: 'RichTextEditor',
+			render: () => {
+				return null;
+			},
+		},
+	};
+});
 
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {

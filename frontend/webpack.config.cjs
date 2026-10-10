@@ -18,13 +18,15 @@ const tinyRuntimeFiles = [
 	'skins/content/default/content.min.css',
 	'license.md',
 	'notices.txt',
-	...['lists', 'link', 'image', 'table', 'wordcount', 'code'].map(
-		(plugin) => `plugins/${plugin}/plugin.min.js`,
-	),
+	...['lists', 'link', 'image', 'table', 'wordcount', 'code'].map((plugin) => {
+		return `plugins/${plugin}/plugin.min.js`;
+	}),
 ];
 
 const envFile = path.resolve(__dirname, '.env');
-if (existsSync(envFile)) loadEnvFile(envFile);
+if (existsSync(envFile)) {
+	loadEnvFile(envFile);
+}
 
 module.exports = (_env, argv) => {
 	const production = argv.mode === 'production';
@@ -79,11 +81,13 @@ module.exports = (_env, argv) => {
 		plugins: [
 			new CopyWebpackPlugin({
 				patterns: [
-					...tinyRuntimeFiles.map((file) => ({
-						from: path.join(tinyRoot, file),
-						to: `assets/tinymce/${file}`,
-						info: { minimized: true },
-					})),
+					...tinyRuntimeFiles.map((file) => {
+						return {
+							from: path.join(tinyRoot, file),
+							to: `assets/tinymce/${file}`,
+							info: { minimized: true },
+						};
+					}),
 					{
 						from: path.join(languageRoot, 'langs8/zh-CN.js'),
 						to: 'assets/tinymce/langs/zh-CN.js',
@@ -114,7 +118,11 @@ module.exports = (_env, argv) => {
 		],
 		optimization: { splitChunks: { chunks: 'all' }, runtimeChunk: 'single' },
 		// The editor fetches TinyMCE on demand; keep size checks for application bundles.
-		performance: { assetFilter: (filename) => !filename.startsWith('assets/tinymce/') },
+		performance: {
+			assetFilter: (filename) => {
+				return !filename.startsWith('assets/tinymce/');
+			},
+		},
 		devServer: {
 			host: process.env.FRONTEND_HOST ?? '127.0.0.1',
 			port,

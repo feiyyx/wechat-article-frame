@@ -1,5 +1,11 @@
 const assert = require('node:assert/strict');
-const { describe, before, after, afterEach, it: test } = require('mocha');
+const {
+	describe,
+	before,
+	after,
+	afterEach,
+	it: test,
+} = require('mocha');
 const { mkdtempSync, rmSync, existsSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
@@ -20,7 +26,9 @@ describe('health API interface checks', () => {
 		});
 		await app.ready();
 	});
-	afterEach(() => mm.restore());
+	afterEach(() => {
+		return mm.restore();
+	});
 	after(async () => {
 		try {
 			if (app) {
@@ -28,8 +36,11 @@ describe('health API interface checks', () => {
 				assert.equal(app.server?.listening ?? false, false);
 			}
 		} finally {
-			if (originalDirectory === undefined) delete process.env.DATA_DIR;
-			else process.env.DATA_DIR = originalDirectory;
+			if (originalDirectory === undefined) {
+				delete process.env.DATA_DIR;
+			} else {
+				process.env.DATA_DIR = originalDirectory;
+			}
 			if (directory) {
 				rmSync(directory, { recursive: true, force: true });
 				assert.equal(existsSync(directory), false);
@@ -56,11 +67,13 @@ describe('health API interface checks', () => {
 		assert.equal(ctx.business.health, ctx.business.health);
 		assert.ok(ctx.business.health !== app.mockContext({}, options).business.health);
 
-		app.mockService('runtime', 'inspect', async () => ({
-			checkedAt: '2026-10-08T12:00:00.000Z',
-			nodeVersion: 'injected',
-			uptimeSeconds: 42,
-		}));
+		app.mockService('runtime', 'inspect', async () => {
+			return {
+				checkedAt: '2026-10-08T12:00:00.000Z',
+				nodeVersion: 'injected',
+				uptimeSeconds: 42,
+			};
+		});
 		const response = await app.httpRequest().get('/api/health?detail=full').expect(200);
 		assert.equal(response.body.data.checkedAt, '2026-10-08T12:00:00.000Z');
 		assert.deepEqual(response.body.data.runtime, {

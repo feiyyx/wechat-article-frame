@@ -1,4 +1,10 @@
-import { afterAll, beforeAll, expect, jest, test } from '@jest/globals';
+import {
+	afterAll,
+	beforeAll,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import type { TinyMCE } from 'tinymce';
 import { createEditorOptions } from '../src/component/editor/editor-options';
 import { normalizeImportedHtml, normalizePastedHtml } from '../src/component/editor/normalize-html';
@@ -20,20 +26,34 @@ const originalCss = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
 beforeAll(async () => {
 	Object.defineProperty(window, 'matchMedia', {
 		configurable: true,
-		value: jest.fn(() => ({ matches: false })),
+		value: jest.fn(() => {
+			return { matches: false };
+		}),
 	});
 	// JSDOM lacks CSS.escape; TinyMCE uses it here only for schema element names.
 	Object.defineProperty(globalThis, 'CSS', {
 		configurable: true,
-		value: { escape: (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`) },
+		value: {
+			escape: (name: string) => {
+				return name.replace(/[^a-zA-Z0-9_-]/g, (char) => {
+					return `\\${char}`;
+				});
+			},
+		},
 	});
 	tiny = (await import('tinymce')).default;
 });
 afterAll(() => {
-	if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
-	else Reflect.deleteProperty(window, 'matchMedia');
-	if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss);
-	else Reflect.deleteProperty(globalThis, 'CSS');
+	if (originalMatchMedia) {
+		Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+	} else {
+		Reflect.deleteProperty(window, 'matchMedia');
+	}
+	if (originalCss) {
+		Object.defineProperty(globalThis, 'CSS', originalCss);
+	} else {
+		Reflect.deleteProperty(globalThis, 'CSS');
+	}
 });
 
 function importHtml(
@@ -42,8 +62,12 @@ function importHtml(
 	{ preserveBackground = false, internal = false, recognizeWechatTitle = true } = {},
 ) {
 	const options = createEditorOptions(
-		() => preserveBackground,
-		() => recognizeWechatTitle,
+		() => {
+			return preserveBackground;
+		},
+		() => {
+			return recognizeWechatTitle;
+		},
 	);
 	const editor = new tiny.Editor('html-regression', options, tiny.EditorManager);
 	let input: string;

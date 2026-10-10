@@ -1,4 +1,9 @@
-import { afterEach, expect, jest, test } from '@jest/globals';
+import {
+	afterEach,
+	expect,
+	jest,
+	test,
+} from '@jest/globals';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import RichTextEditor from '../src/component/editor/rich-text-editor';
@@ -6,14 +11,25 @@ import TinyEditor from '@tinymce/tinymce-vue';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import EditorCompatibilityPage from '../src/page/editor-compat/editor-compat';
 
-jest.mock('@tinymce/tinymce-vue', () => ({
-	__esModule: true,
-	default: {
-		name: 'TinyEditor',
-		props: ['init', 'modelValue', 'readonly', 'licenseKey', 'tinymceScriptSrc', 'modelEvents'],
-		render: () => null,
-	},
-}));
+jest.mock('@tinymce/tinymce-vue', () => {
+	return {
+		__esModule: true,
+		default: {
+			name: 'TinyEditor',
+			props: [
+				'init',
+				'modelValue',
+				'readonly',
+				'licenseKey',
+				'tinymceScriptSrc',
+				'modelEvents',
+			],
+			render: () => {
+				return null;
+			},
+		},
+	};
+});
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => {
@@ -40,7 +56,16 @@ test('adapter content events reach the parent model and readiness clears loading
 	wrapper = mount(RichTextEditor);
 	const adapter = wrapper.getComponent(TinyEditor);
 	adapter.vm.$emit('update:modelValue', '<p>中文输入</p>');
-	adapter.vm.$emit('init', {}, { id: 'ready-editor', getContent: () => '' });
+	adapter.vm.$emit(
+		'init',
+		{},
+		{
+			id: 'ready-editor',
+			getContent: () => {
+				return '';
+			},
+		},
+	);
 	await wrapper.vm.$nextTick();
 	expect(wrapper.emitted('update:modelValue')).toEqual([['<p>中文输入</p>']]);
 	expect(wrapper.emitted('ready')).toHaveLength(1);
@@ -96,7 +121,15 @@ test('initial normalized HTML is published to the model before opening preview',
 	const raw = '<p><span style="text-align:center;color:#e47198">引言</span></p>';
 	const normalized = '<p style="text-align:center"><span style="color:#e47198">引言</span></p>';
 	wrapper = mount(RichTextEditor, { props: { modelValue: raw } });
-	wrapper.getComponent(TinyEditor).vm.$emit('init', {}, { getContent: () => normalized });
+	wrapper.getComponent(TinyEditor).vm.$emit(
+		'init',
+		{},
+		{
+			getContent: () => {
+				return normalized;
+			},
+		},
+	);
 	await wrapper.vm.$nextTick();
 	expect(wrapper.emitted('update:modelValue')).toEqual([[normalized]]);
 });
@@ -107,7 +140,9 @@ test('compatibility diagnostics capture the browser HTML before editor normaliza
 	let receive: ((event: PasteData) => void) | undefined;
 	const off = jest.fn();
 	const editor = {
-		getContent: () => '<p>编辑器中的正文</p>',
+		getContent: () => {
+			return '<p>编辑器中的正文</p>';
+		},
 		on: (_name: string, handler: (event: PasteData) => void) => {
 			receive = handler;
 		},
@@ -115,7 +150,14 @@ test('compatibility diagnostics capture the browser HTML before editor normaliza
 	};
 	wrapper.getComponent(TinyEditor).vm.$emit('init', {}, editor);
 	const raw = '<meta charset="utf-8"><span style="font-size:24px">浏览器复制内容</span>';
-	receive?.({ clipboardData: { types: ['text/html', 'text/plain'], getData: () => raw } });
+	receive?.({
+		clipboardData: {
+			types: ['text/html', 'text/plain'],
+			getData: () => {
+				return raw;
+			},
+		},
+	});
 	await wrapper.vm.$nextTick();
 	expect(wrapper.get<HTMLTextAreaElement>('[aria-label="原始剪贴板 HTML"]').element.value).toBe(
 		raw,

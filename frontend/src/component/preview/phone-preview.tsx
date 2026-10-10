@@ -10,7 +10,12 @@ export default defineComponent({
 		html: { type: String, required: true },
 		title: { type: String, default: '文章标题' },
 		author: { type: String, default: '文章工作台' },
-		date: { type: String, default: () => new Date().toLocaleDateString('zh-CN') },
+		date: {
+			type: String,
+			default: () => {
+				return new Date().toLocaleDateString('zh-CN');
+			},
+		},
 	},
 	setup(props) {
 		const page = usePhonePreview(props);
@@ -24,11 +29,13 @@ export default defineComponent({
 						<label>
 							预览机型
 							<select value={device.id} onChange={page.selectDevice}>
-								{previewDevices.map((item) => (
-									<option key={item.id} value={item.id}>
-										{item.name}
-									</option>
-								))}
+								{previewDevices.map((item) => {
+									return (
+										<option key={item.id} value={item.id}>
+											{item.name}
+										</option>
+									);
+								})}
 							</select>
 						</label>
 						<span class="preview-dimensions" aria-live="polite">

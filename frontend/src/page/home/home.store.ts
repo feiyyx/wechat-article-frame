@@ -1,4 +1,9 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import {
+	computed,
+	onMounted,
+	onUnmounted,
+	ref,
+} from 'vue';
 import { useWorkspaceStore } from '../../store/workspace.store';
 import { requestHealth } from '../../request/health';
 import { navigation } from '../../router/navigation';
@@ -9,43 +14,52 @@ const quickActions: Record<string, string> = {
 	templates: '进入模板列表',
 };
 const quickLinks = navigation
-	.filter((item) => ['articles', 'editor', 'templates'].includes(item.key))
-	.map((item, index) => ({
-		...item,
-		number: String(index + 1).padStart(2, '0'),
-		action: quickActions[item.key],
-	}));
+	.filter((item) => {
+		return ['articles', 'editor', 'templates'].includes(item.key);
+	})
+	.map((item, index) => {
+		return {
+			...item,
+			number: String(index + 1).padStart(2, '0'),
+			action: quickActions[item.key],
+		};
+	});
 
 export function useHomePage() {
 	const workspace = useWorkspaceStore();
-	const nameLength = computed(() => Array.from(workspace.name).length);
+	const nameLength = computed(() => {
+		return Array.from(workspace.name).length;
+	});
 	const connection = ref<'checking' | 'online' | 'offline'>('checking');
 	const checking = ref(false);
 	const checkedAt = ref('');
 	let controller: AbortController | undefined;
 	let interval: ReturnType<typeof setInterval> | undefined;
 	let disposed = false;
-	const connectionLabel = computed(
-		() =>
-			({
-				checking: '正在连接本地服务',
-				online: '本地服务已连接',
-				offline: '本地服务未连接',
-			})[connection.value],
-	);
-	const connectionHint = computed(() =>
-		connection.value === 'online'
+	const connectionLabel = computed(() => {
+		return {
+			checking: '正在连接本地服务',
+			online: '本地服务已连接',
+			offline: '本地服务未连接',
+		}[connection.value];
+	});
+	const connectionHint = computed(() => {
+		return connection.value === 'online'
 			? `上次检查 ${new Date(checkedAt.value).toLocaleTimeString('zh-CN', { hour12: false })}`
 			: connection.value === 'offline'
 				? '请确认本地服务已启动，再重新检查。'
-				: '正在检查服务是否可用…',
-	);
+				: '正在检查服务是否可用…';
+	});
 
 	async function checkConnection() {
-		if (checking.value || disposed) return;
+		if (checking.value || disposed) {
+			return;
+		}
 		checking.value = true;
 		controller = new AbortController();
-		const timeout = setTimeout(() => controller?.abort(), 3000);
+		const timeout = setTimeout(() => {
+			return controller?.abort();
+		}, 3000);
 		try {
 			const time = await requestHealth(controller.signal);
 			if (!disposed) {
@@ -53,7 +67,9 @@ export function useHomePage() {
 				connection.value = 'online';
 			}
 		} catch {
-			if (!disposed) connection.value = 'offline';
+			if (!disposed) {
+				connection.value = 'offline';
+			}
 		} finally {
 			clearTimeout(timeout);
 			checking.value = false;
@@ -62,7 +78,9 @@ export function useHomePage() {
 
 	onMounted(() => {
 		void checkConnection();
-		interval = setInterval(() => void checkConnection(), 10000);
+		interval = setInterval(() => {
+			return void checkConnection();
+		}, 10000);
 	});
 	onUnmounted(() => {
 		disposed = true;
@@ -71,7 +89,9 @@ export function useHomePage() {
 	});
 
 	function updateName(event: Event) {
-		if (event.target instanceof HTMLInputElement) workspace.setName(event.target.value);
+		if (event.target instanceof HTMLInputElement) {
+			workspace.setName(event.target.value);
+		}
 	}
 
 	return {

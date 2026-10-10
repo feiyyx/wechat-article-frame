@@ -5,13 +5,15 @@ import AppHeader from './component/app-header';
 export default defineComponent({
 	name: 'App',
 	setup() {
-		return () => (
-			<>
-				<AppHeader />
-				<main class="app-content">
-					<RouterView />
-				</main>
-			</>
-		);
+		return () => {
+			return (
+				<>
+					<AppHeader />
+					<main class="app-content">
+						<RouterView />
+					</main>
+				</>
+			);
+		};
 	},
 });

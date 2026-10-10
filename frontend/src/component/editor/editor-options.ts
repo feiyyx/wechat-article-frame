@@ -9,7 +9,9 @@ function replacesWholeBlock(editor: Editor): boolean {
 	const block =
 		editor.dom.getParent(range.startContainer, 'p,h1,h2,h3,h4,h5,h6', body) ??
 		(range.startContainer === body ? body : null);
-	if (!block || !block.contains(range.endContainer)) return false;
+	if (!block || !block.contains(range.endContainer)) {
+		return false;
+	}
 	return (
 		editor.dom.isEmpty(block) ||
 		(!editor.selection.isCollapsed() && range.toString() === block.textContent)
@@ -18,8 +20,12 @@ function replacesWholeBlock(editor: Editor): boolean {
 
 export const editorAssetRoot = '/assets/tinymce';
 export function createEditorOptions(
-	preservePasteBackground = () => false,
-	recognizeWechatTitle = () => true,
+	preservePasteBackground = () => {
+		return false;
+	},
+	recognizeWechatTitle = () => {
+		return true;
+	},
 ): RawEditorOptions {
 	return {
 		base_url: editorAssetRoot,
@@ -62,10 +68,11 @@ export function createEditorOptions(
 		setup: (editor) => {
 			registerParagraphSpacing(editor);
 			editor.on('BeforeSetContent', (event) => {
-				if (event.format !== 'text')
+				if (event.format !== 'text') {
 					event.content = normalizeImportedHtml(event.content, {
 						standalone: !event.selection,
 					});
+				}
 			});
 		},
 		xss_sanitization: true,

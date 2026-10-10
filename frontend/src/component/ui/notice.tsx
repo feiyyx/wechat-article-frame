@@ -7,13 +7,15 @@ export default defineComponent({
 		message: { type: String, required: true },
 	},
 	setup(props) {
-		return () => (
-			<p
-				class={['ui-notice', `ui-notice--${props.tone}`]}
-				role={props.tone === 'error' ? 'alert' : 'status'}
-			>
-				{props.message}
-			</p>
-		);
+		return () => {
+			return (
+				<p
+					class={['ui-notice', `ui-notice--${props.tone}`]}
+					role={props.tone === 'error' ? 'alert' : 'status'}
+				>
+					{props.message}
+				</p>
+			);
+		};
 	},
 });

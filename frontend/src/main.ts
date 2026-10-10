@@ -28,8 +28,12 @@ if (module.hot) {
 	module.hot.accept('./store/workspace.store', () => {
 		acceptHMRUpdate(useWorkspaceStore, {
 			data: { pinia },
-			invalidate: () => window.location.reload(),
+			invalidate: () => {
+				return window.location.reload();
+			},
 		})({ useWorkspaceStore });
 	});
-	module.hot.dispose(() => app?.unmount());
+	module.hot.dispose(() => {
+		return app?.unmount();
+	});
 }

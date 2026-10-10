@@ -12,15 +12,19 @@ function fixHeadingWrappers(root: DocumentFragment): boolean {
 			// A heading containing lists, tables or paragraphs needs a different
 			// structural conversion. Leave those to the existing parser for now.
 			if (
-				!Array.from(wrapper.querySelectorAll('*')).every((el) =>
-					inlineElements.has(el.localName),
-				)
-			)
+				!Array.from(wrapper.querySelectorAll('*')).every((el) => {
+					return inlineElements.has(el.localName);
+				})
+			) {
 				continue;
+			}
 			const span = document.createElement('span');
-			for (const attribute of wrapper.attributes)
+			for (const attribute of wrapper.attributes) {
 				span.setAttribute(attribute.name, attribute.value);
-			if (!span.style.display) span.style.display = 'block';
+			}
+			if (!span.style.display) {
+				span.style.display = 'block';
+			}
 			span.append(...wrapper.childNodes);
 			wrapper.replaceWith(span);
 			changed = true;
@@ -30,7 +34,9 @@ function fixHeadingWrappers(root: DocumentFragment): boolean {
 }
 
 function hasOnlyInlineElements(root: ParentNode): boolean {
-	return Array.from(root.querySelectorAll('*')).every((el) => inlineElements.has(el.localName));
+	return Array.from(root.querySelectorAll('*')).every((el) => {
+		return inlineElements.has(el.localName);
+	});
 }
 
 // Chromium may copy an inherited alignment onto every span. An inline span's
@@ -40,7 +46,9 @@ function uniformTextStyle(root: Node, property: string, valid?: RegExp): string 
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const alignments: string[] = [];
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-		if (!node.textContent?.trim()) continue;
+		if (!node.textContent?.trim()) {
+			continue;
+		}
 		let alignment = '';
 		for (
 			let parent = node.parentElement;
@@ -61,7 +69,11 @@ function uniformTextStyle(root: Node, property: string, valid?: RegExp): string 
 		alignments.push(alignment);
 	}
 	const alignment = alignments[0] ?? '';
-	return alignments.every((value) => value === alignment) ? alignment : '';
+	return alignments.every((value) => {
+		return value === alignment;
+	})
+		? alignment
+		: '';
 }
 
 function uniformTextAlignment(root: Node): string {
@@ -75,9 +87,9 @@ function matchesWechatTitle(root: DocumentFragment): boolean {
 	return (
 		!!root.textContent?.trim() &&
 		root.children.length > 0 &&
-		Array.from(root.querySelectorAll('*')).every((el) =>
-			['span', 'br'].includes(el.localName),
-		) &&
+		Array.from(root.querySelectorAll('*')).every((el) => {
+			return ['span', 'br'].includes(el.localName);
+		}) &&
 		uniformTextAlignment(root) === 'center' &&
 		uniformTextStyle(root, 'font-size') === '24px' &&
 		uniformTextStyle(root, 'letter-spacing') === '2px' &&
@@ -90,7 +102,9 @@ function restoreBlockAlignment(root: DocumentFragment): boolean {
 	for (const block of root.querySelectorAll<HTMLElement>(
 		'p,h1,h2,h3,h4,h5,h6,div,section,blockquote,li,td,th',
 	)) {
-		if (block.style.textAlign || !hasOnlyInlineElements(block)) continue;
+		if (block.style.textAlign || !hasOnlyInlineElements(block)) {
+			continue;
+		}
 		const alignment = uniformTextAlignment(block);
 		if (alignment) {
 			block.style.textAlign = alignment;

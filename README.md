@@ -39,7 +39,7 @@ npm run check
 | `npm run check:env` | 校验 Node 和 npm 的精确版本 | 可运行，版本不符会失败 |
 | `npm run typecheck` | 校验环境并检查两个工作区的 TypeScript | 包含前端源码和测试代码的类型检查 |
 | `npm run check` | 统一检查入口 | 环境 → 格式 → Lint → 类型 → 前后端测试 |
-| `npm run format:check` | 检查源码与配置格式 | Prettier，格式不符返回失败 |
+| `npm run format:check` | 检查源码与配置格式 | Prettier + ESLint，格式不符返回失败 |
 | `npm run format` | 格式化源码与配置 | 按项目约定统一格式 |
 | `npm run lint` | 检查代码问题 | ESLint，警告也会导致失败 |
 | `npm run dev` | 同时启动前后端 | 已验证并行启动和停止后的端口释放 |
@@ -100,7 +100,14 @@ data/                  后续文章、模板和资源数据，已忽略
 
 前端按 `store`、`page`、`component`、`router` 组织，页面拆为 `.tsx`、`.store.ts`、`.scss`；2026-10-09 用户明确导航重点是快捷入口，管理模板不作硬性要求。后端使用 Controller → Business → Service 分层。
 
-文件使用 UTF-8、LF、Tab 缩进，每个 Tab 显示为 4 列宽度。`.editorconfig` 与 `.prettierrc.json` 统一编辑器和自动格式化约定；ESLint 通过 `eslint-plugin-prettier` 使用同一份 Prettier 配置检查格式，避免缩进规则冲突。执行 `npm run format` 可自动修正源码格式，`npm run lint -- --fix` 可修正 ESLint 覆盖文件中的格式问题。TypeScript 默认严格检查，前端使用浏览器库，后端使用 Node 类型并编译为 CommonJS；后端原生请求级注入不需要装饰器。
+文件使用 UTF-8、LF、Tab 缩进，每个 Tab 显示为 4 列宽度。`.editorconfig` 与 `.prettierrc.json` 统一基础格式；ESLint 使用 `@stylistic/eslint-plugin` 检查 Tab 缩进和下列阅读约定：
+
+- 对象、对象解构、命名 import/export、TypeScript 类型和接口的大括号中，超过三项（四项及以上）时每项独占一行；三项及以内允许单行，已有多行排版也可保留。数组与函数参数不使用这条数量规则。
+- 所有函数体都使用大括号并换行，包括箭头函数、简短回调和空函数；有返回值时显式写 `return`，例如 `(value) => { return value + 1; }` 会自动展开为多行。条件与循环体也统一使用大括号。
+
+执行 `npm run format` 自动修正格式，`npm run format:check` 只检查、不写入文件。两者由 `scripts/format.mjs` 使用同一流程：先由 ESLint 补齐函数体和结构换行，再由 Prettier 排版，最后由 ESLint 保留按数量要求的换行；重复执行保持稳定。请使用项目格式命令，单独运行 Prettier 可能将短 import、解构或空函数重新合并。`npm run lint -- --fix` 也可修正 ESLint 覆盖文件中的缩进和阅读规则。原 `eslint-plugin-prettier` 集成已移除，避免自动修复之间相互覆盖。
+
+TypeScript 默认严格检查，前端使用浏览器库，后端使用 Node 类型并编译为 CommonJS；后端原生请求级注入不需要装饰器。
 
 仓库原有 `endfront/` 经核查为空，不作为工作区；统一使用 `backend/`。
 
