@@ -1,24 +1,9 @@
-import DOMPurify from 'dompurify';
 import { articleContentStyle } from '../editor/content-style';
 import { normalizeImportedHtml } from '../editor/normalize-html';
+import { cleanArticleHtml } from '../editor/sanitize-html';
 
 export function sanitizePreviewHtml(html: string): string {
-	return DOMPurify.sanitize(normalizeImportedHtml(html, { standalone: true }), {
-		USE_PROFILES: { html: true },
-		FORBID_TAGS: [
-			'style',
-			'iframe',
-			'object',
-			'embed',
-			'form',
-			'input',
-			'button',
-			'textarea',
-			'select',
-		],
-		FORBID_ATTR: ['srcdoc', 'autofocus', 'contenteditable'],
-		ALLOW_DATA_ATTR: false,
-	});
+	return cleanArticleHtml(normalizeImportedHtml(html, { standalone: true })).html;
 }
 
 // A stable document avoids reloading the iframe and losing its scroll position on every input.

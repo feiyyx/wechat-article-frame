@@ -86,6 +86,41 @@ function importHtml(
 	return new DOMParser().parseFromString(result, 'text/html').body;
 }
 
+test.each([
+	['', '<h1>复制的源码</h1>', false, 'html-source', '<p>&lt;h1&gt;复制的源码&lt;/h1&gt;</p>'],
+	['<h1 style="color:red">标题</h1>', '标题', true, 'text', '<p>标题</p>'],
+	['<p>正文</p>', '正文', false, 'html', '<p>正文</p>'],
+] as const)(
+	'paste hooks respect browser HTML and literal text for %s / %s',
+	(html, text, plain, source, content) => {
+		const reports: Array<{ source?: string }> = [];
+		const options = createEditorOptions(undefined, undefined, (result) => {
+			reports.push(result);
+		});
+		const editor = new tiny.Editor('clipboard-regression', options, tiny.EditorManager);
+		jest.spyOn(editor, 'queryCommandState').mockReturnValue(plain);
+		editor.dispatch('paste', {
+			clipboardData: {
+				getData: (type: string) => {
+					return type === 'text/html' ? html : text;
+				},
+			},
+		} as never);
+		expect(reports.at(-1)?.source).toBeUndefined();
+		const event = { content, internal: false };
+		options.paste_preprocess?.(editor, event);
+		expect(reports.at(-1)?.source).toBe(source);
+		const body = new DOMParser().parseFromString(event.content, 'text/html').body;
+		if (source === 'html-source') {
+			expect(body.querySelector('h1')).toBeNull();
+			expect(body.textContent).toBe('<h1>复制的源码</h1>');
+		} else if (plain) {
+			expect(body.querySelector('[style]')).toBeNull();
+		}
+		editor.off();
+	},
+);
+
 test.each(['paste', 'load'] as const)(
 	'%s preserves the reported WeChat heading formatting',
 	(mode) => {
@@ -102,6 +137,15 @@ test.each(['paste', 'load'] as const)(
 		expect(importHtml(body.innerHTML, mode).innerHTML).toBe(body.innerHTML);
 	},
 );
+
+test.each(['paste', 'load'] as const)('%s strips user-supplied editor bookmarks', (mode) => {
+	const body = importHtml(
+		'<span id="mce_marker" data-mce-type="bookmark">&#xFEFF;</span><p>保留正文</p>',
+		mode,
+	);
+	expect(body.textContent).toContain('保留正文');
+	expect(body.querySelector('[id], [data-mce-type]')).toBeNull();
+});
 
 test('nested heading wrappers keep their own layout and inline formatting', () => {
 	const body = importHtml(

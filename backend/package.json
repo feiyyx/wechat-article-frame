@@ -18,10 +18,13 @@
 		"tscompiler": "ts-node/register/transpile-only"
 	},
 	"dependencies": {
+		"dompurify": "3.4.16",
 		"egg": "3.34.0",
+		"jsdom": "29.1.1",
 		"zod": "4.6.5"
 	},
 	"devDependencies": {
+		"@types/jsdom": "27.0.0",
 		"@types/node": "20.19.43",
 		"egg-bin": "6.13.0",
 		"egg-mock": "5.15.2",

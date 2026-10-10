@@ -1,6 +1,17 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Editor } from 'tinymce';
 import { createEditorOptions } from './editor-options';
+import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
+
+const noticeMessages: Record<HtmlNotice, string> = {
+	unsafe: '已移除不支持的标签、事件属性或危险地址。',
+	styles: '外部样式表、类名和不支持的样式已移除，文字与支持的格式会保留。',
+	layout: '复杂布局已改为普通顺序阅读，文字、链接和可用图片会保留；非法标题嵌套会改为普通块。',
+	table: '复杂表格已转为逐行正文，合并单元格布局不保留。',
+	'temporary-image':
+		'检测到剪贴板或临时图片；当前可显示的图片还未持久化，刷新或换设备后可能不可用，图片上传将在后续开放。',
+	'missing-image': '不可用的图片地址已移除并保留图片说明；请重新添加可访问的图片地址。',
+};
 
 export function useRichTextEditor(
 	currentHtml: () => string,
@@ -10,12 +21,31 @@ export function useRichTextEditor(
 ) {
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
+	const pasteMessage = ref('');
 	const init = createEditorOptions(
 		() => {
 			return preservePasteBackground.value;
 		},
 		() => {
 			return recognizeWechatTitle.value;
+		},
+		({ source, notices }) => {
+			const introduction =
+				source === 'html-source'
+					? 'HTML 源码已作为文字粘贴，不会执行标签。'
+					: source === 'text'
+						? '已按纯文本粘贴，不带入源格式。'
+						: source === 'html'
+							? '已按 HTML 粘贴并保留支持的格式。'
+							: '';
+			pasteMessage.value = [
+				introduction,
+				...notices.map((notice) => {
+					return noticeMessages[notice];
+				}),
+			]
+				.filter(Boolean)
+				.join(' ');
 		},
 	);
 	const loading = ref(true);
@@ -69,5 +99,6 @@ export function useRichTextEditor(
 		ready,
 		updateBackground,
 		updateHeadingRecognition,
+		pasteMessage,
 	};
 }

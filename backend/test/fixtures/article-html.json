@@ -1,0 +1,120 @@
+[
+	{
+		"name": "legacy-backgrounds",
+		"html": "<p style=\"background:#fff0c2 url(https://example.com/tracker)\">背景色</p><table><tr><td bgcolor=\"#eeeeee\">旧式颜色</td></tr></table>",
+		"text": ["背景色", "旧式颜色"],
+		"present": ["p[style*='background-color']", "td[style*='background-color']"],
+		"absent": ["[bgcolor]", "[style*='url']"],
+		"notices": ["styles"]
+	},
+	{
+		"name": "wechat-heading-wrappers",
+		"html": "<h1 style=\"text-align:center;line-height:2em\"><section><span style=\"color:#e47198;font-size:24px;letter-spacing:2px\">公众号引言</span></section></h1>",
+		"text": ["公众号引言"],
+		"present": ["h1[style*='center']", "h1 > span[style*='display: block']"],
+		"absent": ["section"],
+		"notices": []
+	},
+	{
+		"name": "invalid-heading-layout",
+		"html": "<h1 style=\"text-align:center;color:red\"><section><p>标题内的段落</p><ul><li>列表文字</li></ul></section></h1>",
+		"text": ["标题内的段落", "列表文字"],
+		"present": ["div[style*='center']", "p", "ul", "li"],
+		"absent": ["h1"],
+		"notices": ["layout"]
+	},
+	{
+		"name": "typography",
+		"html": "<h2 style=\"color:#e47198;font-size:24px;line-height:2em;text-align:center;margin-bottom:12.5px\">标题</h2><p><strong>重点</strong><em>斜体</em><u>下划线</u><s>删除线</s></p><ul><li>无序</li></ul><ol start=\"3\"><li>有序</li></ol><blockquote>引用</blockquote><hr><a href=\"https://example.com/article\" target=\"_blank\">来源</a>",
+		"text": ["标题", "重点", "引用", "来源"],
+		"present": [
+			"h2",
+			"strong",
+			"em",
+			"u",
+			"s",
+			"ul",
+			"ol[start='3']",
+			"blockquote",
+			"hr",
+			"a[rel='noopener noreferrer']"
+		],
+		"absent": [],
+		"notices": []
+	},
+	{
+		"name": "scripts-and-attributes",
+		"html": "<script>globalThis.__c08=1</script><style>p{display:none}</style><p onclick=\"alert(1)\" id=\"app\" data-mce-style=\"color:red\">安全正文</p><iframe srcdoc=\"<script>alert(1)</script>\"></iframe><svg><a href=\"javascript:alert(1)\">不应保留的 SVG</a></svg><form><input autofocus><button>可读文字</button></form>",
+		"text": ["安全正文", "可读文字"],
+		"present": ["p"],
+		"absent": [
+			"script",
+			"style",
+			"iframe",
+			"svg",
+			"form",
+			"input",
+			"button",
+			"[onclick]",
+			"[id]",
+			"[data-mce-style]"
+		],
+		"notices": ["unsafe"]
+	},
+	{
+		"name": "encoded-dangerous-addresses",
+		"html": "<p><a href=\"jav&#x09;ascript:alert(1)\">危险链接文字</a><a href=\"data:text/html,unsafe\">数据链接文字</a><a href=\"file:///private/article.html\">本地路径文字</a><img src=\"data:image/svg+xml;base64,AAAA\" alt=\"图示\"></p>",
+		"text": ["危险链接文字", "数据链接文字", "本地路径文字", "图片未保留：图示"],
+		"present": ["p"],
+		"absent": ["a[href]", "img"],
+		"notices": ["unsafe", "missing-image"]
+	},
+	{
+		"name": "stacked-layout",
+		"html": "<div style=\"display:flex;position:fixed;gap:24px\"><section style=\"width:50%;color:#176b50\"><p>左栏</p><a href=\"/article\">链接</a></section><section style=\"width:50%\"><p>右栏</p><img src=\"https://example.com/image.png\" alt=\"配图\"></section></div>",
+		"text": ["左栏", "链接", "右栏"],
+		"present": ["a[href='/article']", "img[src='https://example.com/image.png']"],
+		"absent": ["[style*='flex']", "[style*='fixed']", "section[style*='width']"],
+		"notices": ["layout", "styles"]
+	},
+	{
+		"name": "merged-table",
+		"html": "<table><caption>数据说明</caption><tr><th colspan=\"2\">合并表头</th></tr><tr><td>左侧</td><td><a href=\"https://example.com\">右侧链接</a><img src=\"https://example.com/image.png\" alt=\"表格图片\"></td></tr></table>",
+		"text": ["数据说明", "合并表头", "左侧", "右侧链接"],
+		"present": ["p", "a[href]", "img[src]"],
+		"absent": ["table", "td", "th"],
+		"notices": ["table"]
+	},
+	{
+		"name": "nested-table",
+		"html": "<table><tr><td>外层<table><tr><td>内层</td><td><strong>重点</strong></td></tr></table></td></tr></table>",
+		"text": ["外层", "内层", "重点"],
+		"present": ["strong"],
+		"absent": ["table"],
+		"notices": ["table"]
+	},
+	{
+		"name": "simple-table",
+		"html": "<table style=\"border-collapse:collapse\"><tr><td style=\"border:1px solid #ddd;padding:8px\">第一列</td><td>第二列</td></tr></table>",
+		"text": ["第一列", "第二列"],
+		"present": ["table", "td[style]"],
+		"absent": [],
+		"notices": []
+	},
+	{
+		"name": "temporary-images",
+		"html": "<p><img src=\"data:image/png;base64,AAAA\" alt=\"内嵌\"><img src=\"blob:https://example.com/image-id\" alt=\"临时\"><img src=\"file:///private/image.png\" alt=\"文件图片\"></p>",
+		"text": ["图片未保留：文件图片"],
+		"present": ["img[src^='data:image/png']", "img[src^='blob:']"],
+		"absent": ["img[src^='file:']"],
+		"notices": ["temporary-image", "unsafe", "missing-image"]
+	},
+	{
+		"name": "css-resources",
+		"html": "<p class=\"external\" style=\"color:red;font-size:20px;background-image:url(https://example.com/tracker);filter:blur(4px);--private:1;line-height:1.8\">正文仍可读</p>",
+		"text": ["正文仍可读"],
+		"present": ["p[style*='color']", "p[style*='font-size']", "p[style*='line-height']"],
+		"absent": ["[class]", "[style*='url']", "[style*='filter']", "[style*='--private']"],
+		"notices": ["styles"]
+	}
+]

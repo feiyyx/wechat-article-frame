@@ -7,10 +7,7 @@ import {
 	test,
 } from '@jest/globals';
 import type { Editor, TinyMCE } from 'tinymce';
-import {
-	paragraphSpacingFormats,
-	registerParagraphSpacing,
-} from '../src/component/editor/paragraph-spacing';
+import { createEditorOptions } from '../src/component/editor/editor-options';
 
 let tiny: TinyMCE;
 let editor: Editor;
@@ -85,10 +82,17 @@ beforeAll(async () => {
 		skin: false,
 		content_css: false,
 		license_key: 'gpl',
-		formats: paragraphSpacingFormats,
-		setup: registerParagraphSpacing,
+		formats: createEditorOptions().formats,
+		setup: createEditorOptions().setup,
 	});
 	editor = instances[0]!;
+});
+
+test('sanitized content is inserted through the real editor without losing the caret marker', () => {
+	editor.selection.select(editor.getBody(), true);
+	editor.insertContent('<h2>粘贴标题</h2><p style="color:red">插入的中文正文</p>');
+	expect(editor.getBody().textContent).toContain('插入的中文正文');
+	expect(editor.getContent()).not.toContain('mce_marker');
 });
 
 afterAll(() => {

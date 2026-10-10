@@ -2,6 +2,11 @@ import type { Editor, RawEditorOptions } from 'tinymce';
 import { articleContentStyle } from './content-style';
 import { normalizeImportedHtml, normalizePastedHtml } from './normalize-html';
 import { paragraphSpacingFormats, registerParagraphSpacing } from './paragraph-spacing';
+import { cleanArticleHtml } from './sanitize-html';
+import { inspectClipboard, type ClipboardInfo } from './clipboard';
+import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
+
+export type PasteReport = { source?: ClipboardInfo['source']; notices: HtmlNotice[] };
 
 function replacesWholeBlock(editor: Editor): boolean {
 	const range = editor.selection.getRng();
@@ -26,7 +31,10 @@ export function createEditorOptions(
 	recognizeWechatTitle = () => {
 		return true;
 	},
+	report = (_result: PasteReport) => {
+	},
 ): RawEditorOptions {
+	let clipboard: ClipboardInfo | undefined;
 	return {
 		base_url: editorAssetRoot,
 		suffix: '.min',
@@ -58,20 +66,62 @@ export function createEditorOptions(
 		// Keep inline formatting from browser HTML; TinyMCE's XSS filter remains enabled.
 		paste_webkit_styles: 'all',
 		paste_preprocess: (editor, event) => {
-			event.content = normalizePastedHtml(event.content, {
-				preserveBackground: preservePasteBackground(),
-				internal: event.internal,
-				recognizeWechatTitle: recognizeWechatTitle(),
-				standalone: editor.initialized && replacesWholeBlock(editor),
+			const cleaned = cleanArticleHtml(
+				normalizePastedHtml(event.content, {
+					preserveBackground: preservePasteBackground(),
+					internal: event.internal,
+					recognizeWechatTitle: recognizeWechatTitle(),
+					standalone: editor.initialized && replacesWholeBlock(editor),
+				}),
+			);
+			event.content = cleaned.html;
+			report({
+				source: clipboard?.source,
+				notices: [
+					...new Set([
+						...cleaned.notices,
+						...(clipboard?.image ? ['temporary-image' as const] : []),
+					]),
+				],
 			});
+			clipboard = undefined;
 		},
 		setup: (editor) => {
 			registerParagraphSpacing(editor);
+			editor.on(
+				'paste',
+				(event) => {
+					clipboard = inspectClipboard(
+						event.clipboardData,
+						editor.queryCommandState('mceTogglePlainTextPaste'),
+					);
+					report({ notices: clipboard.image ? ['temporary-image'] : [] });
+				},
+				true,
+			);
 			editor.on('BeforeSetContent', (event) => {
+				// TinyMCE uses this exact marker-only fragment while splitting an invalid
+				// insertion context. Clipboard HTML was cleaned before it was generated.
+				// Never preserve markers in document loads or arbitrary incoming HTML.
+				if (
+					event.selection &&
+					event.set &&
+					/^<span (?:id="mce_marker" data-mce-type="bookmark"|data-mce-type="bookmark" id="mce_marker")>(?:\uFEFF|&#(?:xFEFF|65279);)<\/span>$/i.test(
+						event.content,
+					)
+				) {
+					return;
+				}
 				if (event.format !== 'text') {
-					event.content = normalizeImportedHtml(event.content, {
-						standalone: !event.selection,
-					});
+					const cleaned = cleanArticleHtml(
+						normalizeImportedHtml(event.content, {
+							standalone: !event.selection,
+						}),
+					);
+					event.content = cleaned.html;
+					if (!event.paste && (!event.selection || cleaned.notices.length)) {
+						report({ notices: cleaned.notices });
+					}
 				}
 			});
 		},

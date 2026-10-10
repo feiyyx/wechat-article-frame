@@ -190,3 +190,21 @@ test('the heading recognition switch changes the paste hook without recreating t
 	await wrapper.setProps({ readonly: true });
 	expect(wrapper.get('[aria-label="识别公众号一级标题"]').attributes('disabled')).toBeDefined();
 });
+
+test('paste degradation is explained without recreating the editor or reporting a save', async () => {
+	wrapper = mount(RichTextEditor);
+	const adapter = wrapper.getComponent(TinyEditor);
+	const instance = adapter.vm;
+	const event = {
+		content:
+			'<div style="display:flex"><p>左栏</p><p>右栏</p></div><img src="file:///image.png" alt="图示">',
+		internal: false,
+	};
+	adapter.props('init').paste_preprocess({ initialized: false }, event);
+	await wrapper.vm.$nextTick();
+	expect(wrapper.text()).toContain('复杂布局已改为普通顺序阅读');
+	expect(wrapper.text()).toContain('不可用的图片地址已移除');
+	expect(event.content).toContain('图片未保留：图示');
+	expect(adapter.vm).toBe(instance);
+	expect(wrapper.emitted('error')).toBeUndefined();
+});

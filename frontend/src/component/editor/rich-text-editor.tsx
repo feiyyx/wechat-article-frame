@@ -71,6 +71,11 @@ export default defineComponent({
 							识别公众号一级标题
 						</label>
 					</div>
+					<p class="editor-footnote">
+						普通粘贴保留支持的格式；工具栏“粘贴为文本”可切换纯文本模式。以文字复制的
+						HTML 源码会直接显示为文字。
+					</p>
+					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
 					<TinyEditor
 						init={state.init}
 						licenseKey="gpl"
