@@ -1,6 +1,7 @@
 import type { Editor, RawEditorOptions } from 'tinymce';
 import { articleContentStyle } from './content-style';
 import { normalizeImportedHtml, normalizePastedHtml } from './normalize-html';
+import { paragraphSpacingFormats, registerParagraphSpacing } from './paragraph-spacing';
 
 function replacesWholeBlock(editor: Editor): boolean {
   const range = editor.selection.getRng();
@@ -30,8 +31,18 @@ export function createEditorOptions(
     height: 540,
     menubar: 'edit insert format table tools',
     plugins: 'lists link image table wordcount code',
-    toolbar: 'undo redo | pastetext code | blocks | bold italic | bullist numlist | link image',
-    toolbar_mode: 'sliding',
+    toolbar: [
+      'undo redo | blocks fontsize | bold italic underline strikethrough | forecolor backcolor',
+      'alignleft aligncenter alignright alignjustify | lineheight paragraphbefore paragraphafter',
+      'bullist numlist blockquote | link unlink hr image table | removeformat pastetext code',
+    ],
+    toolbar_mode: 'wrap',
+    block_formats:
+      '正文段落=p;一级标题=h1;二级标题=h2;三级标题=h3;四级标题=h4;五级标题=h5;六级标题=h6',
+    font_size_formats: '12px 14px 16px 18px 20px 24px 28px 32px 36px 48px',
+    font_size_input_default_unit: 'px',
+    line_height_formats: '1 1.2 1.4 1.5 1.6 1.8 2 2.5 3',
+    formats: paragraphSpacingFormats,
     promotion: false,
     convert_urls: false,
     entity_encoding: 'raw',
@@ -49,6 +60,7 @@ export function createEditorOptions(
       });
     },
     setup: (editor) => {
+      registerParagraphSpacing(editor);
       editor.on('BeforeSetContent', (event) => {
         if (event.format !== 'text')
           event.content = normalizeImportedHtml(event.content, { standalone: !event.selection });

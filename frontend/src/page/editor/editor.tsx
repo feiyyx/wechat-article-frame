@@ -50,14 +50,18 @@ export default defineComponent({
           <div class="editor-column">
             <UiNotice message="当前标题与正文只在本次页面会话中保留；刷新前请另行备份，文章保存功能将在后续开放。" />
             <label class="document-title-field">
-              <span>{page.kind.value === 'template' ? '模板标题' : '文章标题'}</span>
+              <span>{page.kind.value === 'template' ? '模板名称' : '文章名称'}（预览标题）</span>
               <input
                 name="document-title"
                 type="text"
                 value={page.documentTitle.value}
-                placeholder={page.kind.value === 'template' ? '请输入模板标题' : '请输入文章标题'}
+                placeholder={page.kind.value === 'template' ? '请输入模板名称' : '请输入文章名称'}
+                aria-describedby="document-name-help"
                 onInput={page.updateTitle}
               />
+              <small id="document-name-help">
+                名称用于识别文档及手机预览；正文标题请在下方选中文字，通过标题下拉框设置。
+              </small>
             </label>
             <RichTextEditor
               modelValue={page.html.value}
@@ -66,7 +70,8 @@ export default defineComponent({
               }}
             />
             <p class="editor-footnote">
-              支持基础编辑与带格式粘贴。图片上传和跨平台复制仍需后续接入。
+              选中文字可设置格式；行距与段前、段后间距作用于当前或选中的段落。支持 Ctrl / ⌘ + Z
+              撤销、Ctrl / ⌘ + Shift + Z 重做。
             </p>
           </div>
           {page.previewOpen.value && (
