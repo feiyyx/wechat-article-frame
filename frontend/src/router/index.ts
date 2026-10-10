@@ -8,27 +8,27 @@ import EditorCompatibilityPage from '../page/editor-compat/editor-compat';
 import PreviewPage from '../page/preview/preview';
 
 const pages: Record<string, typeof HomePage> = {
-  home: HomePage,
-  editor: EditorPage,
-  preview: PreviewPage,
+	home: HomePage,
+	editor: EditorPage,
+	preview: PreviewPage,
 };
 
 export function createAppRouter(history: RouterHistory = createWebHistory('/')) {
-  return createRouter({
-    history,
-    routes: [
-      ...navigation.map((item) => ({
-        path: item.path,
-        name: item.key,
-        component: pages[item.key] ?? WorkspacePage,
-      })),
-      {
-        path: '/dev/editor-compatibility',
-        name: 'editor-compatibility',
-        component: EditorCompatibilityPage,
-      },
-      { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound },
-    ],
-    scrollBehavior: () => ({ top: 0 }),
-  });
+	return createRouter({
+		history,
+		routes: [
+			...navigation.map((item) => ({
+				path: item.path,
+				name: item.key,
+				component: pages[item.key] ?? WorkspacePage,
+			})),
+			{
+				path: '/dev/editor-compatibility',
+				name: 'editor-compatibility',
+				component: EditorCompatibilityPage,
+			},
+			{ path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound },
+		],
+		scrollBehavior: () => ({ top: 0 }),
+	});
 }

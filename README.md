@@ -100,7 +100,7 @@ data/                  后续文章、模板和资源数据，已忽略
 
 前端按 `store`、`page`、`component`、`router` 组织，页面拆为 `.tsx`、`.store.ts`、`.scss`；2026-10-09 用户明确导航重点是快捷入口，管理模板不作硬性要求。后端使用 Controller → Business → Service 分层。
 
-文件使用 UTF-8、LF、两空格缩进。`.editorconfig` 与 `.prettierrc.json` 提供编辑器格式约定；命令行格式检查在 C04 接入。TypeScript 默认严格检查，前端使用浏览器库，后端使用 Node 类型并编译为 CommonJS；后端原生请求级注入不需要装饰器。
+文件使用 UTF-8、LF、Tab 缩进，每个 Tab 显示为 4 列宽度。`.editorconfig` 与 `.prettierrc.json` 统一编辑器和自动格式化约定；ESLint 通过 `eslint-plugin-prettier` 使用同一份 Prettier 配置检查格式，避免缩进规则冲突。执行 `npm run format` 可自动修正源码格式，`npm run lint -- --fix` 可修正 ESLint 覆盖文件中的格式问题。TypeScript 默认严格检查，前端使用浏览器库，后端使用 Node 类型并编译为 CommonJS；后端原生请求级注入不需要装饰器。
 
 仓库原有 `endfront/` 经核查为空，不作为工作区；统一使用 `backend/`。
 

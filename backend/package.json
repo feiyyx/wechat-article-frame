@@ -1,31 +1,31 @@
 {
-  "name": "@wechat-article-frame/backend",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "node scripts/run.cjs dev",
-    "start": "node scripts/run.cjs start",
-    "build": "node scripts/build.cjs",
-    "test": "npm run build && mocha --timeout 10000 --exit \"test/**/*.test.cjs\"",
-    "test:unit": "npm run build && mocha --timeout 10000 --exit \"test/unit/**/*.test.cjs\"",
-    "test:interface": "npm run build && mocha --timeout 10000 --exit test/health.test.cjs",
-    "typecheck": "tsc --project tsconfig.json --noEmit"
-  },
-  "egg": {
-    "framework": "egg",
-    "typescript": true,
-    "declarations": false,
-    "tscompiler": "ts-node/register/transpile-only"
-  },
-  "dependencies": {
-    "egg": "3.34.0",
-    "zod": "4.6.5"
-  },
-  "devDependencies": {
-    "@types/node": "20.19.43",
-    "egg-bin": "6.13.0",
-    "egg-mock": "5.15.2",
-    "mocha": "10.8.2",
-    "ts-node": "10.9.2"
-  }
+	"name": "@wechat-article-frame/backend",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"dev": "node scripts/run.cjs dev",
+		"start": "node scripts/run.cjs start",
+		"build": "node scripts/build.cjs",
+		"test": "npm run build && mocha --timeout 10000 --exit \"test/**/*.test.cjs\"",
+		"test:unit": "npm run build && mocha --timeout 10000 --exit \"test/unit/**/*.test.cjs\"",
+		"test:interface": "npm run build && mocha --timeout 10000 --exit test/health.test.cjs",
+		"typecheck": "tsc --project tsconfig.json --noEmit"
+	},
+	"egg": {
+		"framework": "egg",
+		"typescript": true,
+		"declarations": false,
+		"tscompiler": "ts-node/register/transpile-only"
+	},
+	"dependencies": {
+		"egg": "3.34.0",
+		"zod": "4.6.5"
+	},
+	"devDependencies": {
+		"@types/node": "20.19.43",
+		"egg-bin": "6.13.0",
+		"egg-mock": "5.15.2",
+		"mocha": "10.8.2",
+		"ts-node": "10.9.2"
+	}
 }

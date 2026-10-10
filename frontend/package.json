@@ -1,44 +1,44 @@
 {
-  "name": "@wechat-article-frame/frontend",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "webpack serve --config webpack.config.cjs --mode development",
-    "build": "webpack --config webpack.config.cjs --mode production",
-    "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.test.json --noEmit",
-    "test": "jest --config jest.config.cjs --runInBand"
-  },
-  "dependencies": {
-    "@tinymce/tinymce-vue": "6.3.0",
-    "dompurify": "3.4.16",
-    "pinia": "3.0.4",
-    "tinymce": "8.9.3",
-    "tinymce-i18n": "26.9.28",
-    "vue": "3.5.43",
-    "vue-router": "4.6.4"
-  },
-  "devDependencies": {
-    "@babel/core": "7.29.7",
-    "@babel/preset-env": "7.29.7",
-    "@babel/preset-typescript": "7.29.7",
-    "@jest/globals": "30.5.2",
-    "@types/node": "20.19.43",
-    "@types/webpack-env": "1.18.8",
-    "@vue/babel-plugin-jsx": "2.0.1",
-    "@vue/test-utils": "2.4.6",
-    "babel-jest": "30.5.2",
-    "babel-loader": "10.1.1",
-    "copy-webpack-plugin": "13.0.1",
-    "css-loader": "7.1.5",
-    "html-webpack-plugin": "5.6.8",
-    "jest": "30.5.2",
-    "jest-environment-jsdom": "30.5.2",
-    "mini-css-extract-plugin": "2.10.2",
-    "sass": "1.105.1",
-    "sass-loader": "16.0.8",
-    "style-loader": "4.0.0",
-    "webpack": "5.111.1",
-    "webpack-cli": "6.0.1",
-    "webpack-dev-server": "5.2.6"
-  }
+	"name": "@wechat-article-frame/frontend",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"dev": "webpack serve --config webpack.config.cjs --mode development",
+		"build": "webpack --config webpack.config.cjs --mode production",
+		"typecheck": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.test.json --noEmit",
+		"test": "jest --config jest.config.cjs --runInBand"
+	},
+	"dependencies": {
+		"@tinymce/tinymce-vue": "6.3.0",
+		"dompurify": "3.4.16",
+		"pinia": "3.0.4",
+		"tinymce": "8.9.3",
+		"tinymce-i18n": "26.9.28",
+		"vue": "3.5.43",
+		"vue-router": "4.6.4"
+	},
+	"devDependencies": {
+		"@babel/core": "7.29.7",
+		"@babel/preset-env": "7.29.7",
+		"@babel/preset-typescript": "7.29.7",
+		"@jest/globals": "30.5.2",
+		"@types/node": "20.19.43",
+		"@types/webpack-env": "1.18.8",
+		"@vue/babel-plugin-jsx": "2.0.1",
+		"@vue/test-utils": "2.4.6",
+		"babel-jest": "30.5.2",
+		"babel-loader": "10.1.1",
+		"copy-webpack-plugin": "13.0.1",
+		"css-loader": "7.1.5",
+		"html-webpack-plugin": "5.6.8",
+		"jest": "30.5.2",
+		"jest-environment-jsdom": "30.5.2",
+		"mini-css-extract-plugin": "2.10.2",
+		"sass": "1.105.1",
+		"sass-loader": "16.0.8",
+		"style-loader": "4.0.0",
+		"webpack": "5.111.1",
+		"webpack-cli": "6.0.1",
+		"webpack-dev-server": "5.2.6"
+	}
 }

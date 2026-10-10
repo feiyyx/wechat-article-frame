@@ -1,6 +1,6 @@
 // Shared typography for the editor and phone article body; C09 can reuse it for output.
 export function articleContentStyle(root: string): string {
-  return `
+	return `
     ${root} { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 16px; line-height: 1.8; color: #333; overflow-wrap: anywhere; }
     ${root} p { margin: 0 0 1em; }
     ${root} h1, ${root} h2, ${root} h3 { line-height: 1.4; margin: 1em 0 0.6em; }

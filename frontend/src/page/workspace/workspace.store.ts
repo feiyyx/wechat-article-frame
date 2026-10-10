@@ -3,28 +3,28 @@ import { useRoute } from 'vue-router';
 import { getPageTitle } from '../../router/navigation';
 
 const descriptions: Record<string, string> = {
-  articles: '保存与读取功能开放后，你的文章会集中显示在这里。',
-  templates: '模板功能开放后，你可以在这里保存和复用常用排版。',
-  editor: '富文本编辑区域即将开放，之后可以在这里输入正文、粘贴内容和调整排版。',
-  preview: '手机阅读预览即将开放，之后可以在这里检查文字、图片和阅读留白。',
+	articles: '保存与读取功能开放后，你的文章会集中显示在这里。',
+	templates: '模板功能开放后，你可以在这里保存和复用常用排版。',
+	editor: '富文本编辑区域即将开放，之后可以在这里输入正文、粘贴内容和调整排版。',
+	preview: '手机阅读预览即将开放，之后可以在这里检查文字、图片和阅读留白。',
 };
 const actions: Record<string, string> = {
-  articles: '新建文章',
-  templates: '新建模板',
-  editor: '保存',
-  preview: '刷新预览',
+	articles: '新建文章',
+	templates: '新建模板',
+	editor: '保存',
+	preview: '刷新预览',
 };
 
 export function useWorkspacePage() {
-  const route = useRoute();
-  const kind = computed(() => (route.query.kind === 'template' ? 'template' : 'article'));
-  const title = computed(() => getPageTitle(route.name, kind.value));
-  const description = computed(() => descriptions[String(route.name)] ?? '该功能即将开放。');
-  const supportsKind = computed(() => route.name === 'editor' || route.name === 'preview');
-  const actionLabel = computed(() => actions[String(route.name)] ?? '继续');
-  const kindLink = (value: 'article' | 'template') => ({
-    path: route.path,
-    query: { ...route.query, kind: value },
-  });
-  return { title, description, kind, supportsKind, actionLabel, kindLink };
+	const route = useRoute();
+	const kind = computed(() => (route.query.kind === 'template' ? 'template' : 'article'));
+	const title = computed(() => getPageTitle(route.name, kind.value));
+	const description = computed(() => descriptions[String(route.name)] ?? '该功能即将开放。');
+	const supportsKind = computed(() => route.name === 'editor' || route.name === 'preview');
+	const actionLabel = computed(() => actions[String(route.name)] ?? '继续');
+	const kindLink = (value: 'article' | 'template') => ({
+		path: route.path,
+		query: { ...route.query, kind: value },
+	});
+	return { title, description, kind, supportsKind, actionLabel, kindLink };
 }

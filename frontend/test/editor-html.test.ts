@@ -6,262 +6,275 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const browserCopiedHeading = readFileSync(
-  resolve(__dirname, 'fixtures/browser-copied-heading.html'),
-  'utf8',
+	resolve(__dirname, 'fixtures/browser-copied-heading.html'),
+	'utf8',
 );
 
 // Exact HTML supplied in the report; the heading's section wrapper lost its parent styles.
 const wechatHeading =
-  '<h1 style="line-height: 2em; text-align: center; margin-bottom: 0px; visibility: visible;" data-pm-slice="0 0 []"><section style="visibility: visible;"><span leaf="" style="visibility: visible;"><span textstyle="" style="font-size: 24px; letter-spacing: 2px; color: rgb(255, 127, 170); visibility: visible;" class="js_darkmode__0">“First Kissから始まる、ふたりの恋のヒストリー”</span></span></section></h1>';
+	'<h1 style="line-height: 2em; text-align: center; margin-bottom: 0px; visibility: visible;" data-pm-slice="0 0 []"><section style="visibility: visible;"><span leaf="" style="visibility: visible;"><span textstyle="" style="font-size: 24px; letter-spacing: 2px; color: rgb(255, 127, 170); visibility: visible;" class="js_darkmode__0">“First Kissから始まる、ふたりの恋のヒストリー”</span></span></section></h1>';
 
 let tiny: TinyMCE;
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 const originalCss = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
 beforeAll(async () => {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: jest.fn(() => ({ matches: false })),
-  });
-  // JSDOM lacks CSS.escape; TinyMCE uses it here only for schema element names.
-  Object.defineProperty(globalThis, 'CSS', {
-    configurable: true,
-    value: { escape: (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`) },
-  });
-  tiny = (await import('tinymce')).default;
+	Object.defineProperty(window, 'matchMedia', {
+		configurable: true,
+		value: jest.fn(() => ({ matches: false })),
+	});
+	// JSDOM lacks CSS.escape; TinyMCE uses it here only for schema element names.
+	Object.defineProperty(globalThis, 'CSS', {
+		configurable: true,
+		value: { escape: (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`) },
+	});
+	tiny = (await import('tinymce')).default;
 });
 afterAll(() => {
-  if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
-  else Reflect.deleteProperty(window, 'matchMedia');
-  if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss);
-  else Reflect.deleteProperty(globalThis, 'CSS');
+	if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+	else Reflect.deleteProperty(window, 'matchMedia');
+	if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss);
+	else Reflect.deleteProperty(globalThis, 'CSS');
 });
 
 function importHtml(
-  content: string,
-  mode: 'paste' | 'load',
-  { preserveBackground = false, internal = false, recognizeWechatTitle = true } = {},
+	content: string,
+	mode: 'paste' | 'load',
+	{ preserveBackground = false, internal = false, recognizeWechatTitle = true } = {},
 ) {
-  const options = createEditorOptions(
-    () => preserveBackground,
-    () => recognizeWechatTitle,
-  );
-  const editor = new tiny.Editor('html-regression', options, tiny.EditorManager);
-  let input: string;
-  if (mode === 'paste') {
-    const event = { content, internal };
-    options.paste_preprocess?.(editor, event);
-    input = event.content;
-  } else {
-    input = editor.dispatch('BeforeSetContent', { content, format: 'html', set: true }).content;
-  }
-  editor.off();
-  const schema = tiny.html.Schema({ invalid_elements: options.invalid_elements });
-  const parser = tiny.html.DomParser({ sanitize: true }, schema);
-  const node = parser.parse(input, { forced_root_block: false, isRootContent: true });
-  const result = tiny.html.Serializer({ validate: true }, schema).serialize(node);
-  return new DOMParser().parseFromString(result, 'text/html').body;
+	const options = createEditorOptions(
+		() => preserveBackground,
+		() => recognizeWechatTitle,
+	);
+	const editor = new tiny.Editor('html-regression', options, tiny.EditorManager);
+	let input: string;
+	if (mode === 'paste') {
+		const event = { content, internal };
+		options.paste_preprocess?.(editor, event);
+		input = event.content;
+	} else {
+		input = editor.dispatch('BeforeSetContent', { content, format: 'html', set: true }).content;
+	}
+	editor.off();
+	const schema = tiny.html.Schema({ invalid_elements: options.invalid_elements });
+	const parser = tiny.html.DomParser({ sanitize: true }, schema);
+	const node = parser.parse(input, { forced_root_block: false, isRootContent: true });
+	const result = tiny.html.Serializer({ validate: true }, schema).serialize(node);
+	return new DOMParser().parseFromString(result, 'text/html').body;
 }
 
 test.each(['paste', 'load'] as const)(
-  '%s preserves the reported WeChat heading formatting',
-  (mode) => {
-    const body = importHtml(wechatHeading, mode);
-    const heading = body.querySelector('h1');
-    expect(heading?.style.textAlign).toBe('center');
-    expect(heading?.style.lineHeight).toBe('2em');
-    expect(heading?.style.marginBottom).toBe('0px');
-    const text = heading?.querySelector<HTMLElement>('span[style*="color"]');
-    expect(text?.style.color).toBe('rgb(255, 127, 170)');
-    expect(text?.style.fontSize).toBe('24px');
-    expect(text?.style.letterSpacing).toBe('2px');
-    expect(heading?.textContent).toBe('“First Kissから始まる、ふたりの恋のヒストリー”');
-    expect(importHtml(body.innerHTML, mode).innerHTML).toBe(body.innerHTML);
-  },
+	'%s preserves the reported WeChat heading formatting',
+	(mode) => {
+		const body = importHtml(wechatHeading, mode);
+		const heading = body.querySelector('h1');
+		expect(heading?.style.textAlign).toBe('center');
+		expect(heading?.style.lineHeight).toBe('2em');
+		expect(heading?.style.marginBottom).toBe('0px');
+		const text = heading?.querySelector<HTMLElement>('span[style*="color"]');
+		expect(text?.style.color).toBe('rgb(255, 127, 170)');
+		expect(text?.style.fontSize).toBe('24px');
+		expect(text?.style.letterSpacing).toBe('2px');
+		expect(heading?.textContent).toBe('“First Kissから始まる、ふたりの恋のヒストリー”');
+		expect(importHtml(body.innerHTML, mode).innerHTML).toBe(body.innerHTML);
+	},
 );
 
 test('nested heading wrappers keep their own layout and inline formatting', () => {
-  const body = importHtml(
-    '<h3 style="text-align:right"><section style="color:#176b50"><div style="background-color:#fff0c2"><em>嵌套引言</em></div></section></h3>',
-    'load',
-  );
-  const heading = body.querySelector('h3');
-  expect(heading?.style.textAlign).toBe('right');
-  expect(heading?.querySelector<HTMLElement>('span[style*="color"]')?.style.color).toBe(
-    'rgb(23, 107, 80)',
-  );
-  expect(
-    heading?.querySelector<HTMLElement>('span[style*="background"]')?.style.backgroundColor,
-  ).toBe('rgb(255, 240, 194)');
-  expect(heading?.querySelector('em')?.textContent).toBe('嵌套引言');
-  expect(heading?.querySelectorAll('span[style*="display: block"]')).toHaveLength(2);
+	const body = importHtml(
+		'<h3 style="text-align:right"><section style="color:#176b50"><div style="background-color:#fff0c2"><em>嵌套引言</em></div></section></h3>',
+		'load',
+	);
+	const heading = body.querySelector('h3');
+	expect(heading?.style.textAlign).toBe('right');
+	expect(heading?.querySelector<HTMLElement>('span[style*="color"]')?.style.color).toBe(
+		'rgb(23, 107, 80)',
+	);
+	expect(
+		heading?.querySelector<HTMLElement>('span[style*="background"]')?.style.backgroundColor,
+	).toBe('rgb(255, 240, 194)');
+	expect(heading?.querySelector('em')?.textContent).toBe('嵌套引言');
+	expect(heading?.querySelectorAll('span[style*="display: block"]')).toHaveLength(2);
 });
 
 test.each(['paste', 'load'] as const)(
-  '%s normalization retains TinyMCE security filtering',
-  (mode) => {
-    const body = importHtml(
-      '<h1 style="text-align:center"><section onclick="alert(1)"><span style="color:#ff7faa" onmouseover="alert(2)">安全正文</span><a href="javascript:alert(3)">链接</a></section></h1><script>alert(4)</script><iframe src="https://example.com"></iframe>',
-      mode,
-    );
-    expect(body.textContent).toBe('安全正文链接');
-    expect(body.querySelector('script,iframe')).toBeNull();
-    expect(body.querySelector('[onclick],[onmouseover],[href^="javascript:"]')).toBeNull();
-    expect(body.querySelector('h1')?.style.textAlign).toBe('center');
-  },
+	'%s normalization retains TinyMCE security filtering',
+	(mode) => {
+		const body = importHtml(
+			'<h1 style="text-align:center"><section onclick="alert(1)"><span style="color:#ff7faa" onmouseover="alert(2)">安全正文</span><a href="javascript:alert(3)">链接</a></section></h1><script>alert(4)</script><iframe src="https://example.com"></iframe>',
+			mode,
+		);
+		expect(body.textContent).toBe('安全正文链接');
+		expect(body.querySelector('script,iframe')).toBeNull();
+		expect(body.querySelector('[onclick],[onmouseover],[href^="javascript:"]')).toBeNull();
+		expect(body.querySelector('h1')?.style.textAlign).toBe('center');
+	},
 );
 
 test('normalization leaves regular headings and standalone layout sections unchanged', () => {
-  const html = '<h2><span style="color:red">普通标题</span></h2><section><p>普通正文</p></section>';
-  expect(normalizeImportedHtml(html)).toBe(html);
-  const table =
-    '<h2><section><table><tbody><tr><td>复杂结构</td></tr></tbody></table></section></h2>';
-  expect(normalizeImportedHtml(table)).toBe(table);
+	const html =
+		'<h2><span style="color:red">普通标题</span></h2><section><p>普通正文</p></section>';
+	expect(normalizeImportedHtml(html)).toBe(html);
+	const table =
+		'<h2><section><table><tbody><tr><td>复杂结构</td></tr></tbody></table></section></h2>';
+	expect(normalizeImportedHtml(table)).toBe(table);
 });
 
 test('external browser paste clears the copied page background and restores paragraph alignment', () => {
-  const body = importHtml(browserCopiedHeading, 'paste');
-  const heading = body.querySelector('h2');
-  expect(heading?.style.textAlign).toBe('center');
-  const text = heading?.querySelector('span');
-  expect(text?.style.backgroundColor).toBe('');
-  expect(text?.getAttribute('data-mce-style')).toBeNull();
-  expect(text?.style.color).toBe('rgb(228, 113, 152)');
-  expect(text?.style.fontSize).toBe('24px');
-  expect(text?.style.fontWeight).toBe('400');
+	const body = importHtml(browserCopiedHeading, 'paste');
+	const heading = body.querySelector('h2');
+	expect(heading?.style.textAlign).toBe('center');
+	const text = heading?.querySelector('span');
+	expect(text?.style.backgroundColor).toBe('');
+	expect(text?.getAttribute('data-mce-style')).toBeNull();
+	expect(text?.style.color).toBe('rgb(228, 113, 152)');
+	expect(text?.style.fontSize).toBe('24px');
+	expect(text?.style.fontWeight).toBe('400');
 });
 
 test.each(['load', 'internal-paste', 'preserve-background'] as const)(
-  '%s keeps intentional background formatting',
-  (mode) => {
-    const body = importHtml(browserCopiedHeading, mode === 'load' ? 'load' : 'paste', {
-      internal: mode === 'internal-paste',
-      preserveBackground: mode === 'preserve-background',
-    });
-    expect(body.querySelector('span')?.style.backgroundColor).toBe('rgb(25, 25, 25)');
-    expect(body.querySelector('h2')?.style.textAlign).toBe('center');
-  },
+	'%s keeps intentional background formatting',
+	(mode) => {
+		const body = importHtml(browserCopiedHeading, mode === 'load' ? 'load' : 'paste', {
+			internal: mode === 'internal-paste',
+			preserveBackground: mode === 'preserve-background',
+		});
+		expect(body.querySelector('span')?.style.backgroundColor).toBe('rgb(25, 25, 25)');
+		expect(body.querySelector('h2')?.style.textAlign).toBe('center');
+	},
 );
 
 test('external paste removes shorthand and legacy backgrounds without removing other formatting', () => {
-  const body = importHtml(
-    '<div bgcolor="#191919" background="https://example.com/bg.png" style="background:#191919 url(https://example.com/bg.png);border:1px solid red;padding:12px"><span style="background-color:#191919;color:#e47198">正文</span></div>',
-    'paste',
-  );
-  expect(body.querySelector('[bgcolor],[background]')).toBeNull();
-  expect(body.querySelector('div')?.style.background).toBe('');
-  expect(body.querySelector('div')?.style.padding).toBe('12px');
-  expect(body.querySelector('div')?.style.border).toContain('red');
-  expect(body.querySelector('span')?.style.color).toBe('rgb(228, 113, 152)');
+	const body = importHtml(
+		'<div bgcolor="#191919" background="https://example.com/bg.png" style="background:#191919 url(https://example.com/bg.png);border:1px solid red;padding:12px"><span style="background-color:#191919;color:#e47198">正文</span></div>',
+		'paste',
+	);
+	expect(body.querySelector('[bgcolor],[background]')).toBeNull();
+	expect(body.querySelector('div')?.style.background).toBe('');
+	expect(body.querySelector('div')?.style.padding).toBe('12px');
+	expect(body.querySelector('div')?.style.border).toContain('red');
+	expect(body.querySelector('span')?.style.color).toBe('rgb(228, 113, 152)');
 });
 
 test('mixed inline alignments and explicit paragraph alignments are not overwritten', () => {
-  const mixed = importHtml(
-    '<p><span style="text-align:center">第一段</span><span style="text-align:right">第二段</span></p>',
-    'paste',
-  );
-  expect(mixed.querySelector('p')?.style.textAlign).toBe('');
-  const explicit = importHtml(
-    '<h1 style="text-align:left"><span style="text-align:center">标题</span></h1>',
-    'paste',
-  );
-  expect(explicit.querySelector('h1')?.style.textAlign).toBe('left');
+	const mixed = importHtml(
+		'<p><span style="text-align:center">第一段</span><span style="text-align:right">第二段</span></p>',
+		'paste',
+	);
+	expect(mixed.querySelector('p')?.style.textAlign).toBe('');
+	const explicit = importHtml(
+		'<h1 style="text-align:left"><span style="text-align:center">标题</span></h1>',
+		'paste',
+	);
+	expect(explicit.querySelector('h1')?.style.textAlign).toBe('left');
 });
 
 test('foreign namespaces do not interrupt paste cleanup or bypass sanitization', () => {
-  const body = importHtml(
-    '<p>正常正文</p><math><mi>x</mi></math><svg onload="alert(1)"><script>alert(2)</script></svg>',
-    'paste',
-  );
-  expect(body.querySelector('p')?.textContent).toBe('正常正文');
-  expect(body.querySelector('script,[onload]')).toBeNull();
+	const body = importHtml(
+		'<p>正常正文</p><math><mi>x</mi></math><svg onload="alert(1)"><script>alert(2)</script></svg>',
+		'paste',
+	);
+	expect(body.querySelector('p')?.textContent).toBe('正常正文');
+	expect(body.querySelector('script,[onload]')).toBeNull();
 });
 
 test('disabling heading recognition keeps an aligned fragment as a paragraph', () => {
-  const source = new DOMParser().parseFromString(browserCopiedHeading, 'text/html');
-  const fragment = source.querySelector('span')!.outerHTML;
-  const body = importHtml(normalizePastedHtml(fragment, { recognizeWechatTitle: false }), 'load');
-  expect(body.querySelector('h1,h2')).toBeNull();
-  expect(body.querySelector('p')?.style.textAlign).toBe('center');
-  expect(body.querySelector('span')?.style.backgroundColor).toBe('');
-  expect(body.querySelector('span')?.style.fontSize).toBe('24px');
+	const source = new DOMParser().parseFromString(browserCopiedHeading, 'text/html');
+	const fragment = source.querySelector('span')!.outerHTML;
+	const body = importHtml(normalizePastedHtml(fragment, { recognizeWechatTitle: false }), 'load');
+	expect(body.querySelector('h1,h2')).toBeNull();
+	expect(body.querySelector('p')?.style.textAlign).toBe('center');
+	expect(body.querySelector('span')?.style.backgroundColor).toBe('');
+	expect(body.querySelector('span')?.style.fontSize).toBe('24px');
 });
 
 test('ordinary inline fragments stay inline unless they replace an entire block', () => {
-  const fragment = '<span style="color:#e47198">行内文字</span>';
-  expect(normalizePastedHtml(fragment)).toBe(fragment);
-  const body = importHtml(normalizePastedHtml(fragment, { standalone: true }), 'load');
-  expect(body.querySelector('p')?.textContent).toBe('行内文字');
-  expect(body.querySelector('h1,h2')).toBeNull();
+	const fragment = '<span style="color:#e47198">行内文字</span>';
+	expect(normalizePastedHtml(fragment)).toBe(fragment);
+	const body = importHtml(normalizePastedHtml(fragment, { standalone: true }), 'load');
+	expect(body.querySelector('p')?.textContent).toBe('行内文字');
+	expect(body.querySelector('h1,h2')).toBeNull();
 });
 
 test('plain text is not forced into a new paragraph by the fragment rules', () => {
-  expect(normalizePastedHtml('普通文字', { standalone: true })).toBe('普通文字');
+	expect(normalizePastedHtml('普通文字', { standalone: true })).toBe('普通文字');
 });
 
 test('internal aligned fragments retain paragraph alignment when replacing an empty block', () => {
-  const fragment = '<span style="color:#e47198;text-align:center;font-size:24px">引言</span>';
-  const html = normalizePastedHtml(fragment, { internal: true, standalone: true });
-  const body = importHtml(html, 'load');
-  expect(body.querySelector('p')?.style.textAlign).toBe('center');
-  expect(body.querySelector('span')?.style.fontSize).toBe('24px');
-  expect(normalizePastedHtml(fragment, { internal: true })).toBe(fragment);
+	const fragment = '<span style="color:#e47198;text-align:center;font-size:24px">引言</span>';
+	const html = normalizePastedHtml(fragment, { internal: true, standalone: true });
+	const body = importHtml(html, 'load');
+	expect(body.querySelector('p')?.style.textAlign).toBe('center');
+	expect(body.querySelector('span')?.style.fontSize).toBe('24px');
+	expect(normalizePastedHtml(fragment, { internal: true })).toBe(fragment);
 });
 
 test('the paste hook infers the reported WeChat title style as h1 while retaining typography', () => {
-  const raw = readFileSync(resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'), 'utf8');
-  expect(new DOMParser().parseFromString(raw, 'text/html').querySelector('h1')).toBeNull();
-  const body = importHtml(raw, 'paste');
-  const heading = body.querySelector('h1');
-  expect(heading?.style.textAlign).toBe('center');
-  expect(heading?.style.lineHeight).toBe('2em');
-  expect(heading?.style.marginBottom).toBe('0px');
-  expect(heading?.style.fontSize).toBe('24px');
-  expect(body.querySelector('span')?.style.fontSize).toBe('24px');
-  expect(body.querySelector('span')?.style.backgroundColor).toBe('');
-  expect(body.querySelector('span')?.style.color).toBe('rgb(228, 113, 152)');
-  expect(body.querySelector('span')?.style.letterSpacing).toBe('2px');
-  expect(body.querySelector('span')?.style.fontWeight).toBe('400');
-  expect(body.querySelector('meta,p')).toBeNull();
-  expect(importHtml(body.innerHTML, 'load').innerHTML).toBe(body.innerHTML);
+	const raw = readFileSync(
+		resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'),
+		'utf8',
+	);
+	expect(new DOMParser().parseFromString(raw, 'text/html').querySelector('h1')).toBeNull();
+	const body = importHtml(raw, 'paste');
+	const heading = body.querySelector('h1');
+	expect(heading?.style.textAlign).toBe('center');
+	expect(heading?.style.lineHeight).toBe('2em');
+	expect(heading?.style.marginBottom).toBe('0px');
+	expect(heading?.style.fontSize).toBe('24px');
+	expect(body.querySelector('span')?.style.fontSize).toBe('24px');
+	expect(body.querySelector('span')?.style.backgroundColor).toBe('');
+	expect(body.querySelector('span')?.style.color).toBe('rgb(228, 113, 152)');
+	expect(body.querySelector('span')?.style.letterSpacing).toBe('2px');
+	expect(body.querySelector('span')?.style.fontWeight).toBe('400');
+	expect(body.querySelector('meta,p')).toBeNull();
+	expect(importHtml(body.innerHTML, 'load').innerHTML).toBe(body.innerHTML);
 });
 
 test('the recognition switch preserves the original paragraph fallback', () => {
-  const raw = readFileSync(resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'), 'utf8');
-  const body = importHtml(raw, 'paste', { recognizeWechatTitle: false });
-  expect(body.querySelector('h1')).toBeNull();
-  expect(body.querySelector('p')?.style.textAlign).toBe('center');
+	const raw = readFileSync(
+		resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'),
+		'utf8',
+	);
+	const body = importHtml(raw, 'paste', { recognizeWechatTitle: false });
+	expect(body.querySelector('h1')).toBeNull();
+	expect(body.querySelector('p')?.style.textAlign).toBe('center');
 });
 
 test.each([
-  '<span style="font-size:24px;text-align:center;font-weight:400">没有标题字间距的正文</span>',
-  '<span style="font-size:16px;text-align:center;font-weight:400;letter-spacing:2px">正常字号的正文</span>',
-  '<span style="font-size:24px;text-align:center;font-weight:700;letter-spacing:2px">不同字重的内容</span>',
-  '<span style="font-size:24px;text-align:center;font-weight:400;letter-spacing:2px">标题样式</span><span style="font-size:16px;text-align:center">普通正文</span>',
+	'<span style="font-size:24px;text-align:center;font-weight:400">没有标题字间距的正文</span>',
+	'<span style="font-size:16px;text-align:center;font-weight:400;letter-spacing:2px">正常字号的正文</span>',
+	'<span style="font-size:24px;text-align:center;font-weight:700;letter-spacing:2px">不同字重的内容</span>',
+	'<span style="font-size:24px;text-align:center;font-weight:400;letter-spacing:2px">标题样式</span><span style="font-size:16px;text-align:center">普通正文</span>',
 ])('heading inference leaves nonmatching and mixed typography as paragraphs: %s', (html) => {
-  const body = importHtml(html, 'paste');
-  expect(body.querySelector('h1')).toBeNull();
-  expect(body.querySelector('p')).not.toBeNull();
+	const body = importHtml(html, 'paste');
+	expect(body.querySelector('h1')).toBeNull();
+	expect(body.querySelector('p')).not.toBeNull();
 });
 
 test('explicit heading and paragraph tags take precedence over the inferred title profile', () => {
-  const style = 'font-size:24px;text-align:center;font-weight:400;letter-spacing:2px';
-  for (const tag of ['p', 'h2', 'h3']) {
-    const body = importHtml(`<${tag}><span style="${style}">保留明确标签</span></${tag}>`, 'paste');
-    expect(body.firstElementChild?.localName).toBe(tag);
-    expect(body.querySelector('h1')).toBeNull();
-  }
+	const style = 'font-size:24px;text-align:center;font-weight:400;letter-spacing:2px';
+	for (const tag of ['p', 'h2', 'h3']) {
+		const body = importHtml(
+			`<${tag}><span style="${style}">保留明确标签</span></${tag}>`,
+			'paste',
+		);
+		expect(body.firstElementChild?.localName).toBe(tag);
+		expect(body.querySelector('h1')).toBeNull();
+	}
 });
 
 test('internal copy and plain text do not use external heading inference', () => {
-  const raw = readFileSync(resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'), 'utf8');
-  expect(importHtml(raw, 'paste', { internal: true }).querySelector('h1')).toBeNull();
-  expect(importHtml('纯文本标题', 'paste').querySelector('h1')).toBeNull();
+	const raw = readFileSync(
+		resolve(__dirname, 'fixtures/browser-clipboard-fragment.html'),
+		'utf8',
+	);
+	expect(importHtml(raw, 'paste', { internal: true }).querySelector('h1')).toBeNull();
+	expect(importHtml('纯文本标题', 'paste').querySelector('h1')).toBeNull();
 });
 
 test('inferred headings still pass through the real TinyMCE sanitizer', () => {
-  const html =
-    '<meta charset="utf-8"><span onclick="alert(1)" style="font-size:24px;text-align:center;letter-spacing:2px;font-weight:400">保留引言</span>';
-  const body = importHtml(html, 'paste');
-  expect(body.querySelector('h1')?.textContent).toBe('保留引言');
-  expect(body.querySelector('[onclick],meta')).toBeNull();
+	const html =
+		'<meta charset="utf-8"><span onclick="alert(1)" style="font-size:24px;text-align:center;letter-spacing:2px;font-weight:400">保留引言</span>';
+	const body = importHtml(html, 'paste');
+	expect(body.querySelector('h1')?.textContent).toBe('保留引言');
+	expect(body.querySelector('[onclick],meta')).toBeNull();
 });

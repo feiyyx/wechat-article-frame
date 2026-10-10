@@ -1,10 +1,10 @@
 {
-  "extends": "../tsconfig.base.json",
-  "compilerOptions": {
-    "module": "CommonJS",
-    "moduleResolution": "Node",
-    "lib": ["ES2022"],
-    "types": ["node"]
-  },
-  "include": ["app/**/*.ts", "config/**/*.ts", "src/**/*.ts", "typings/**/*.d.ts"]
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"module": "CommonJS",
+		"moduleResolution": "Node",
+		"lib": ["ES2022"],
+		"types": ["node"]
+	},
+	"include": ["app/**/*.ts", "config/**/*.ts", "src/**/*.ts", "typings/**/*.d.ts"]
 }
