@@ -43,6 +43,7 @@ const saved: ArticleDocument = {
 	content: '<h2 style="color: red;">已保存正文</h2>',
 	styleVersion: 1,
 	status: 'draft',
+	deletedAt: null,
 	resources: [],
 	createdAt: '2026-10-10T02:00:00.000Z',
 	updatedAt: '2026-10-10T02:00:00.000Z',
@@ -272,4 +273,103 @@ test('an empty article name cannot send a write, and connection failures retain 
 	expect(draft.article.document).toBeNull();
 	expect(draft.article.baseline).toBeNull();
 	expect(draft.drafts.article).toBe('<p>断线时的正文</p>');
+});
+
+test('saving the current edits as a copy creates a new ID and keeps edits made during the request', async () => {
+	serveSaved();
+	const { view, draft, router } = await open(`/editor?id=${firstId}`);
+	draft.update('article', '<p>发起副本时的编辑内容</p>');
+	let finish: ((result: ReturnType<typeof response>) => void) | undefined;
+	let submitted: Record<string, unknown> | undefined;
+	fetchMock.mockImplementation((url, options) => {
+		if (url === '/api/csrf-token') {
+			return Promise.resolve(response({ token: 'test-csrf' }));
+		}
+		submitted = JSON.parse(String(options?.body));
+		return new Promise((resolve) => {
+			finish = resolve;
+		});
+	});
+	await view.get('[data-action="save-copy"]').trigger('click');
+	await flushPromises();
+	draft.update('article', '<p>等待期间的新修改</p>');
+	finish!(response({ ...saved, ...submitted, id: secondId }));
+	await flushPromises();
+	expect(
+		fetchMock.mock.calls.some(([url, options]) => {
+			return url === '/api/articles' && options?.method === 'POST';
+		}),
+	).toBe(true);
+	expect(submitted).not.toHaveProperty('revision');
+	expect(submitted).not.toHaveProperty('deletedAt');
+	expect(submitted?.content).toBe('<p>发起副本时的编辑内容</p>');
+	expect(draft.article.document?.id).toBe(secondId);
+	expect(draft.article.baseline?.content).toBe('<p>发起副本时的编辑内容</p>');
+	expect(draft.drafts.article).toBe('<p>等待期间的新修改</p>');
+	expect(draft.articleDirty()).toBe(true);
+	expect(router.currentRoute.value.query.id).toBe(secondId);
+});
+
+test.each(['STORAGE_ERROR', 'IMAGE_NOT_PERSISTED'])(
+	'a %s copy failure preserves the source, its revision and all current edits',
+	async (code) => {
+		serveSaved();
+		const { view, draft } = await open(`/editor?id=${firstId}`);
+		draft.update('article', '<p>不能丢失的副本内容</p>');
+		fetchMock.mockImplementation(async (url) => {
+			return url === '/api/csrf-token'
+				? response({ token: 'test-csrf' })
+				: {
+						ok: false,
+						json: async () => {
+							return { success: false, error: { code, message: '副本保存失败。' } };
+						},
+					};
+		});
+		await view.get('[data-action="save-copy"]').trigger('click');
+		await flushPromises();
+		expect(draft.article.document?.id).toBe(firstId);
+		expect(draft.article.document?.revision).toBe(1);
+		expect(draft.article.baseline?.content).toBe(saved.content);
+		expect(draft.drafts.article).toBe('<p>不能丢失的副本内容</p>');
+		expect(view.get('[role="alert"]').text()).toContain('副本保存失败');
+	},
+);
+
+test('a known deleted article blocks ordinary save but current edits can be explicitly saved as a new copy', async () => {
+	serveSaved();
+	const { view, draft, router } = await open(`/editor?id=${firstId}`);
+	draft.update('article', '<p>删除后保留的内容</p>');
+	draft.markArticleDeleted(firstId);
+	await flushPromises();
+	expect(view.get('[data-action="save"]').attributes('disabled')).toBeDefined();
+	fetchMock.mockImplementation(async (url, options) => {
+		return url === '/api/csrf-token'
+			? response({ token: 'test-csrf' })
+			: response({ ...saved, ...JSON.parse(String(options?.body)), id: secondId });
+	});
+	await view.get('[data-action="save-copy"]').trigger('click');
+	await flushPromises();
+	expect(draft.article.document?.id).toBe(secondId);
+	expect(draft.article.deleted).toBe(false);
+	expect(draft.articleDirty()).toBe(false);
+	expect(draft.drafts.article).toBe('<p>删除后保留的内容</p>');
+	expect(router.currentRoute.value.query.id).toBe(secondId);
+	expect(
+		fetchMock.mock.calls.some(([, options]) => {
+			return options?.method === 'PUT';
+		}),
+	).toBe(false);
+});
+
+test('a copy response using the original ID cannot replace the source baseline', async () => {
+	serveSaved();
+	const { view, draft } = await open(`/editor?id=${firstId}`);
+	draft.update('article', '<p>应保留的内容</p>');
+	await view.get('[data-action="save-copy"]').trigger('click');
+	await flushPromises();
+	expect(draft.article.document?.id).toBe(firstId);
+	expect(draft.article.baseline?.name).toBe(saved.name);
+	expect(draft.drafts.article).toBe('<p>应保留的内容</p>');
+	expect(view.get('[role="alert"]').text()).toContain('原文章 ID');
 });

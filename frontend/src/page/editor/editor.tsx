@@ -51,6 +51,19 @@ export default defineComponent({
 											重新打开
 										</UiButton>
 									)}
+									<UiButton
+										data-action="save-copy"
+										disabled={
+											page.draft.article.saving ||
+											page.loading.value ||
+											(!!page.loadError.value &&
+												!page.draft.article.document &&
+												!page.draft.hasUnsavedArticle())
+										}
+										onClick={page.saveCopy}
+									>
+										另存为副本
+									</UiButton>
 								</>
 							)}
 							<UiButton
@@ -59,7 +72,8 @@ export default defineComponent({
 								disabled={
 									page.kind.value === 'template' ||
 									page.loading.value ||
-									!!page.loadError.value
+									!!page.loadError.value ||
+									page.draft.article.deleted
 								}
 								onClick={page.save}
 							>
@@ -94,7 +108,9 @@ export default defineComponent({
 										message={
 											page.loading.value
 												? '正在读取文章…'
-												: `${page.saveStatus.value}。保存后可通过当前链接恢复；未保存修改仍只在本会话中保留。`
+												: page.draft.article.deleted
+													? '这篇文章已删除。当前内容可另存为副本，也可在文章列表恢复后重新打开。'
+													: `${page.saveStatus.value}。保存后可通过当前链接恢复；未保存修改仍只在本会话中保留。`
 										}
 									/>
 									{page.draft.article.message && (

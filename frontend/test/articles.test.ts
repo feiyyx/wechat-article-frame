@@ -43,6 +43,7 @@ function document(id = firstId): ArticleDocument {
 		content: '<p>原来的正文</p>',
 		styleVersion: 1,
 		status: 'draft',
+		deletedAt: null,
 		resources: [],
 		createdAt: '2026-10-10T00:00:00.000Z',
 		updatedAt: '2026-10-10T00:00:00.000Z',
@@ -91,24 +92,65 @@ function serve() {
 		if (url === '/api/csrf-token') {
 			return response({ token: 'test-csrf' });
 		}
-		if (url === '/api/articles') {
+		const parsed = new URL(String(url), 'http://localhost');
+		const deleted = parsed.searchParams.get('deleted') === 'true';
+		if (parsed.pathname === '/api/articles') {
 			return response({
-				articles: documents.map(articleMetadata).sort((left, right) => {
-					return (
-						Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
-						left.id.localeCompare(right.id)
-					);
-				}),
+				articles: documents
+					.filter((article) => {
+						return Boolean(article.deletedAt) === deleted;
+					})
+					.map(articleMetadata)
+					.sort((left, right) => {
+						return (
+							Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+							left.id.localeCompare(right.id)
+						);
+					}),
 				issues: [],
 			});
 		}
-		const id = String(url).split('/')[3];
+		const id = parsed.pathname.split('/')[3];
 		const index = documents.findIndex((value) => {
 			return value.id === id;
 		});
 		const current = documents[index];
 		if (!current) {
 			return failure('ARTICLE_NOT_FOUND', '文章已不存在。');
+		}
+		if (
+			options?.method === 'DELETE' ||
+			parsed.pathname.endsWith('/restore') ||
+			parsed.pathname.endsWith('/duplicate')
+		) {
+			const { revision } = JSON.parse(String(options?.body));
+			if (revision !== current.revision) {
+				return failure('ARTICLE_CONFLICT', '文章已有修改或删除状态变化。');
+			}
+			if (parsed.pathname.endsWith('/duplicate')) {
+				if (current.deletedAt) {
+					return failure('ARTICLE_DELETED', '文章已删除。');
+				}
+				const copy = {
+					...current,
+					id: `00000000-0000-4000-8000-${String(documents.length + 1).padStart(12, '0')}`,
+					name: current.name + ' 副本',
+					revision: 1,
+				};
+				documents.push(copy);
+				return response(copy);
+			}
+			const updated = {
+				...current,
+				deletedAt: options?.method === 'DELETE' ? '2026-10-11T00:00:00.000Z' : null,
+				updatedAt: '2026-10-11T00:00:00.000Z',
+				revision: revision + 1,
+			};
+			documents[index] = updated;
+			return response(articleMetadata(updated));
+		}
+		if (current.deletedAt && !deleted) {
+			return failure('ARTICLE_DELETED', '文章已删除，请恢复后重新打开。');
 		}
 		if (options?.method === 'PATCH' || options?.method === 'PUT') {
 			const { revision, ...input } = JSON.parse(String(options.body));
@@ -630,4 +672,134 @@ test('list preview reuses manual copying with image placeholders without changin
 	expect(manual.find('img').exists()).toBe(false);
 	expect(view.getComponent(PhonePreview).props('html')).toBe(source);
 	expect(manual.get<HTMLTextAreaElement>('textarea').element.value).toContain('[图片]');
+});
+
+test('a list copy saves the server version without replacing current editor content', async () => {
+	const { view, draft, router } = await open(`/editor?id=${firstId}`);
+	draft.update('article', '<p>仅在编辑器里的新内容</p>');
+	const before = JSON.stringify(draft.$state);
+	await router.push('/articles');
+	await flushPromises();
+	await view.get(`[data-article-id="${firstId}"] [data-action="duplicate"]`).trigger('click');
+	await flushPromises();
+	expect(view.findAll('.article-row')).toHaveLength(3);
+	expect(documents[2]!.content).toBe(documents[0]!.content);
+	expect(documents[2]!.id).not.toBe(firstId);
+	expect(JSON.stringify(draft.$state)).toBe(before);
+	const request = fetchMock.mock.calls.find(([url]) => {
+		return url === `/api/articles/${firstId}/duplicate`;
+	})!;
+	expect(JSON.parse(String(request[1]?.body))).toEqual({ revision: 1 });
+	expect(request[1]?.headers).toMatchObject({ 'x-csrf-token': 'test-csrf' });
+});
+
+test('delete confirmation can be cancelled and soft deletion clears preview, preserves edits and supports read-only restore', async () => {
+	const { view, draft, router } = await open(`/editor?id=${firstId}`);
+	draft.update('article', '<p>需要保留的修改</p>');
+	await router.push('/articles');
+	await flushPromises();
+	const selector = `[data-article-id="${firstId}"]`;
+	await view.get(`${selector} [data-action="select-preview"]`).trigger('click');
+	await flushPromises();
+	await view.get(`${selector} [data-action="delete"]`).trigger('click');
+	expect(view.get('[role="alertdialog"]').text()).toContain('第一篇文章');
+	await view.get('[role="alertdialog"]').trigger('keydown', { key: 'Escape' });
+	expect(documents[0]!.deletedAt).toBeNull();
+	expect(
+		fetchMock.mock.calls.some(([, options]) => {
+			return options?.method === 'DELETE';
+		}),
+	).toBe(false);
+	await view.get(`${selector} [data-action="delete"]`).trigger('click');
+	await view.get('[data-action="confirm-delete"]').trigger('click');
+	await flushPromises();
+	expect(view.find(selector).exists()).toBe(false);
+	expect(view.find('#article-list-preview').exists()).toBe(false);
+	expect(draft.drafts.article).toBe('<p>需要保留的修改</p>');
+	expect(draft.article.deleted).toBe(true);
+	expect(draft.article.document?.revision).toBe(1);
+	await view.get('[data-action="view-deleted"]').trigger('click');
+	await flushPromises();
+	expect(router.currentRoute.value.query.deleted).toBe('true');
+	expect(view.get(`${selector} .article-dates`).text()).toContain('删除于');
+	expect(view.find(`${selector} [data-action="open"]`).exists()).toBe(false);
+	await view.get(`${selector} [data-action="select-preview"]`).trigger('click');
+	await flushPromises();
+	expect(view.getComponent(PhonePreview).props('html')).toBe(documents[0]!.content);
+	expect(view.getComponent(PhonePreview).props('footer')).toContain('只读');
+	await view.get(`${selector} [data-action="restore"]`).trigger('click');
+	await flushPromises();
+	expect(router.currentRoute.value.query.deleted).toBeUndefined();
+	expect(view.get(selector).text()).toContain('第一篇文章');
+	expect(documents[0]!.deletedAt).toBeNull();
+	expect(documents[0]!.revision).toBe(3);
+	expect(draft.article.document?.revision).toBe(1);
+	expect(draft.drafts.article).toBe('<p>需要保留的修改</p>');
+	expect(draft.article.deleted).toBe(true);
+});
+
+test.each(['ARTICLE_CONFLICT', 'STORAGE_ERROR'])(
+	'a %s deletion failure retains the confirmation and current edits',
+	async (code) => {
+		const { view, draft } = await open();
+		draft.openArticle(document());
+		draft.update('article', '<p>未保存修改</p>');
+		const normal = fetchMock.getMockImplementation()!;
+		fetchMock.mockImplementation((url, options) => {
+			return options?.method === 'DELETE'
+				? Promise.resolve(failure(code, '删除失败，请保留内容。'))
+				: normal(url, options);
+		});
+		await view.get(`[data-article-id="${firstId}"] [data-action="delete"]`).trigger('click');
+		await view.get('[data-action="confirm-delete"]').trigger('click');
+		await flushPromises();
+		expect(view.get('[role="alertdialog"] [role="alert"]').text()).toContain('删除失败');
+		expect(documents[0]!.deletedAt).toBeNull();
+		expect(draft.article.deleted).toBe(false);
+		expect(draft.drafts.article).toBe('<p>未保存修改</p>');
+		await view.get('[role="alertdialog"] button').trigger('click');
+		expect(view.find('[role="alertdialog"]').exists()).toBe(false);
+	},
+);
+
+test('switching list modes aborts a pending read and ignores its late response', async () => {
+	let finish: ((result: ReturnType<typeof response>) => void) | undefined;
+	let signal: AbortSignal | undefined;
+	fetchMock.mockImplementation((url, options) => {
+		if (url === '/api/articles') {
+			signal = options?.signal as AbortSignal;
+			return new Promise((resolve) => {
+				finish = resolve;
+			});
+		}
+		return Promise.resolve(response({ articles: [], issues: [] }));
+	});
+	const { view } = await open();
+	await view.get('[data-action="view-deleted"]').trigger('click');
+	await flushPromises();
+	expect(signal?.aborted).toBe(true);
+	finish!(response({ articles: [articleMetadata(document())], issues: [] }));
+	await flushPromises();
+	expect(view.find('.article-row').exists()).toBe(false);
+	expect(view.get('[data-state="empty"]').text()).toContain('没有已删除');
+});
+
+test('a failed restoration retains the deleted list and never advances the editor baseline', async () => {
+	documents[0] = { ...documents[0]!, deletedAt: '2026-10-11T00:00:00.000Z', revision: 2 };
+	const { view, draft } = await open('/articles?deleted=true');
+	draft.openArticle(document());
+	draft.update('article', '<p>旧标签页修改</p>');
+	const normal = fetchMock.getMockImplementation()!;
+	fetchMock.mockImplementation((url, options) => {
+		return String(url).endsWith('/restore')
+			? Promise.resolve(failure('ARTICLE_CONFLICT', '修订已变化。'))
+			: normal(url, options);
+	});
+	await view.get('[data-action="restore"]').trigger('click');
+	await flushPromises();
+	expect(view.get('[role="alert"]').text()).toContain('修订已变化');
+	expect(view.find('[data-action="restore"]').exists()).toBe(true);
+	expect(documents[0]!.deletedAt).not.toBeNull();
+	expect(draft.article.document?.revision).toBe(1);
+	expect(draft.drafts.article).toBe('<p>旧标签页修改</p>');
 });

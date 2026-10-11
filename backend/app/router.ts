@@ -6,6 +6,9 @@ export default (app: Application) => {
 	app.router.post('/api/articles', app.controller.article.create);
 	app.router.get('/api/articles', app.controller.article.list);
 	app.router.patch('/api/articles/:id/name', app.controller.article.rename);
+	app.router.post('/api/articles/:id/duplicate', app.controller.article.duplicate);
+	app.router.delete('/api/articles/:id', app.controller.article.delete);
+	app.router.post('/api/articles/:id/restore', app.controller.article.restore);
 	app.router.get('/api/articles/:id', app.controller.article.read);
 	app.router.put('/api/articles/:id', app.controller.article.update);
 };

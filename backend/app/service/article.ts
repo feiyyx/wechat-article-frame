@@ -19,14 +19,14 @@ export default class ArticleService extends Service {
 			);
 		}
 	}
-	async read(id: string) {
+	async read(id: string, deleted = false) {
 		return this.storage((repository) => {
-			return repository.read(id);
+			return repository.read(id, deleted);
 		});
 	}
-	async list() {
+	async list(deleted = false) {
 		return this.storage((repository) => {
-			return repository.list();
+			return repository.list(deleted);
 		});
 	}
 	async rename(id: string, name: string, revision: number) {
@@ -34,14 +34,29 @@ export default class ArticleService extends Service {
 			return repository.rename(id, name, revision);
 		});
 	}
+	async duplicate(id: string, revision: number, normalize: (content: string) => string) {
+		return this.storage((repository) => {
+			return repository.duplicate(id, revision, normalize);
+		});
+	}
+	async setDeleted(id: string, revision: number, deleted: boolean) {
+		return this.storage((repository) => {
+			return repository.setDeleted(id, revision, deleted);
+		});
+	}
 	async create(document: ArticleDocument) {
 		return this.storage((repository) => {
 			return repository.create(document);
 		});
 	}
-	async update(id: string, input: ArticleInput, revision: number) {
+	async update(
+		id: string,
+		input: ArticleInput,
+		revision: number,
+		normalize: (content: string) => string,
+	) {
 		return this.storage((repository) => {
-			return repository.update(id, input, revision);
+			return repository.update(id, input, revision, normalize);
 		});
 	}
 }

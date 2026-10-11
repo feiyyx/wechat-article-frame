@@ -47,10 +47,19 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				saving: false,
 				message: '',
 				failed: false,
+				deleted: false,
 			},
 		};
 	},
 	actions: {
+		markArticleDeleted(id: string) {
+			if (this.article.document?.id === id) {
+				this.article.deleted = true;
+				this.article.failed = true;
+				this.article.message =
+					'这篇文章已删除，当前编辑内容仍保留。可另存为副本，或到文章列表恢复后重新打开。';
+			}
+		},
 		update(kind: 'article' | 'template', html: string) {
 			this.drafts[kind] = html;
 		},
@@ -121,6 +130,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			};
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.deleted = false;
 		},
 		newArticle() {
 			this.article.generation++;
@@ -129,14 +139,20 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.metadata = emptyMetadata();
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.deleted = false;
 			this.drafts.article = '<p></p>';
 			this.titles.article = '';
 		},
-		acceptSave(document: ArticleDocument, sent: ArticleInput, generation: number) {
+		acceptSave(
+			document: ArticleDocument,
+			sent: ArticleInput,
+			generation: number,
+			original = sent,
+		) {
 			if (this.article.generation !== generation) {
 				return false;
 			}
-			const unchanged = JSON.stringify(this.articleSnapshot()) === JSON.stringify(sent);
+			const unchanged = JSON.stringify(this.articleSnapshot()) === JSON.stringify(original);
 			this.article.document = document;
 			this.article.baseline = canonical(articleInput(document));
 			if (unchanged) {
@@ -150,6 +166,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				};
 			}
 			this.article.failed = false;
+			this.article.deleted = false;
 			this.article.message = unchanged
 				? '文章已保存到本地服务器。'
 				: '已保存发起请求时的内容，之后的修改仍未保存。';

@@ -1,5 +1,24 @@
 $accent: #176b50;
 
+.article-list-modes {
+	display: flex;
+	gap: 8px;
+	margin: 0 0 24px;
+	.ui-button[aria-pressed='true'] {
+		background: #e5f0e9;
+		border-color: #91bca5;
+		color: $accent;
+	}
+}
+.article-delete-button {
+	color: #a13e37;
+	border-color: #e5ccc7;
+	&:hover:not(:disabled) {
+		background: #faf0ed;
+		border-color: #c79389;
+	}
+}
+
 .articles-page {
 	max-width: 1080px;
 	margin: 0 auto;

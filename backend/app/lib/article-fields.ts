@@ -7,6 +7,7 @@ export function articleMetadata(document: ArticleDocument): ArticleMetadata {
 		name: document.name,
 		title: document.title,
 		status: document.status,
+		deletedAt: document.deletedAt,
 		createdAt: document.createdAt,
 		updatedAt: document.updatedAt,
 		revision: document.revision,

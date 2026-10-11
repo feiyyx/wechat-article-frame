@@ -5,11 +5,17 @@ import type { ArticleInput } from '../lib/article-document';
 import { articleMetadata } from '../lib/article-fields';
 
 export default class ArticleBusiness extends Service {
-	async list() {
-		return this.service.article.list();
+	async list(deleted = false) {
+		return this.service.article.list(deleted);
 	}
 	async rename(id: string, name: string, revision: number) {
 		return articleMetadata(await this.service.article.rename(id, name, revision));
+	}
+	async duplicate(id: string, revision: number) {
+		return this.service.article.duplicate(id, revision, persistentArticleContent);
+	}
+	async setDeleted(id: string, revision: number, deleted: boolean) {
+		return articleMetadata(await this.service.article.setDeleted(id, revision, deleted));
 	}
 	async create(input: ArticleInput) {
 		const now = new Date().toISOString();
@@ -17,20 +23,17 @@ export default class ArticleBusiness extends Service {
 			...input,
 			content: persistentArticleContent(input.content),
 			id: randomUUID(),
+			deletedAt: null,
 			createdAt: now,
 			updatedAt: now,
 			revision: 1,
 		});
 	}
-	async read(id: string) {
-		const document = await this.service.article.read(id);
+	async read(id: string, deleted = false) {
+		const document = await this.service.article.read(id, deleted);
 		return { ...document, content: persistentArticleContent(document.content) };
 	}
 	async update(id: string, input: ArticleInput, revision: number) {
-		return this.service.article.update(
-			id,
-			{ ...input, content: persistentArticleContent(input.content) },
-			revision,
-		);
+		return this.service.article.update(id, input, revision, persistentArticleContent);
 	}
 }

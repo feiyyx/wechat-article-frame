@@ -134,6 +134,7 @@ describe('article persistence API', () => {
 			{ styleVersion: 2 },
 			{ type: 'template' },
 			{ id: 'client-specified' },
+			{ deletedAt: null },
 			{ resources: [{ id: 'fake-image' }] },
 		]) {
 			const response = await write('post', '/api/articles', { ...input, ...patch }, 400);
@@ -330,6 +331,138 @@ describe('article persistence API', () => {
 		assert.equal(
 			await files.readFile(join(directory, 'articles', badId, 'article.json'), 'utf8'),
 			'{broken',
+		);
+	});
+	it('creates isolated server copies and keeps the source unchanged', async () => {
+		const saved = (await write('post', '/api/articles', input, 201)).body.data;
+		const path = `/api/articles/${saved.id}/duplicate`;
+		const copy = (await write('post', path, { revision: 1 }, 201)).body.data;
+		assert.notEqual(copy.id, saved.id);
+		assert.equal(copy.name, saved.name + ' 副本');
+		assert.equal(copy.content, saved.content);
+		assert.equal(copy.deletedAt, null);
+		assert.equal(copy.revision, 1);
+		await write(
+			'put',
+			`/api/articles/${copy.id}`,
+			{ ...articleInput(copy), content: '<p>副本修改</p>', revision: 1 },
+			200,
+		);
+		assert.deepEqual(
+			(await app.httpRequest().get(`/api/articles/${saved.id}`)).body.data,
+			saved,
+		);
+		await write('post', `/api/articles/${copy.id}/duplicate`, { revision: 1 }, 409);
+	});
+	it('retains deleted files across restart, supports explicit read-only viewing and restores the same article', async () => {
+		const saved = (await write('post', '/api/articles', input, 201)).body.data;
+		const path = `/api/articles/${saved.id}`;
+		const deleted = (await write('delete', path, { revision: 1 }, 200)).body.data;
+		assert.equal(deleted.revision, 2);
+		assert.ok(deleted.deletedAt);
+		assert.deepEqual((await write('delete', path, { revision: 2 }, 200)).body.data, deleted);
+		await app.close();
+		await start();
+		await app.httpRequest().get(path).expect(410);
+		const snapshot = (
+			await app
+				.httpRequest()
+				.get(path + '?deleted=true')
+				.expect(200)
+		).body.data;
+		assert.equal(snapshot.content, saved.content);
+		const normal = (await app.httpRequest().get('/api/articles').expect(200)).body.data;
+		assert.equal(
+			normal.articles.some((article) => {
+				return article.id === saved.id;
+			}),
+			false,
+		);
+		const trash = (await app.httpRequest().get('/api/articles?deleted=true').expect(200)).body
+			.data;
+		assert.ok(
+			trash.articles.some((article) => {
+				return (
+					article.id === saved.id &&
+					article.deletedAt === deleted.deletedAt &&
+					!('content' in article)
+				);
+			}),
+		);
+		await write('put', path, { ...input, revision: 1 }, 409);
+		await write('put', path, { ...input, revision: 2 }, 410);
+		await write(
+			'put',
+			path,
+			{
+				...input,
+				content: '<p><img src="blob:https://example.com/temporary"></p>',
+				revision: 1,
+			},
+			409,
+		);
+		await write(
+			'put',
+			path,
+			{
+				...input,
+				content: '<p><img src="blob:https://example.com/temporary"></p>',
+				revision: 2,
+			},
+			410,
+		);
+		await write('patch', path + '/name', { name: '不可覆盖', revision: 2 }, 410);
+		await write('post', path + '/duplicate', { revision: 2 }, 410);
+		const restored = (await write('post', path + '/restore', { revision: 2 }, 200)).body.data;
+		assert.equal(restored.deletedAt, null);
+		assert.equal(restored.revision, 3);
+		assert.deepEqual(
+			(await write('post', path + '/restore', { revision: 3 }, 200)).body.data,
+			restored,
+		);
+		await write('put', path, { ...input, revision: 1 }, 409);
+		assert.equal(
+			(await app.httpRequest().get(path).expect(200)).body.data.content,
+			saved.content,
+		);
+		assert.equal(
+			JSON.parse(
+				await files.readFile(join(directory, 'articles', saved.id, 'article.json'), 'utf8'),
+			).deletedAt,
+			null,
+		);
+	});
+	it('protects copy, delete and restore with CSRF, strict revision bodies and strict deletion queries', async () => {
+		const saved = (await write('post', '/api/articles', input, 201)).body.data;
+		for (const [method, suffix] of [
+			['post', '/duplicate'],
+			['delete', ''],
+			['post', '/restore'],
+		]) {
+			const path = `/api/articles/${saved.id}${suffix}`;
+			await app.httpRequest()[method](path).send({ revision: 1 }).expect(403);
+			for (const body of [{}, { revision: 0 }, { revision: 1, deletedAt: null }]) {
+				await write(method, path, body, 400);
+			}
+		}
+		for (const query of ['?deleted=1', '?deleted=true&deleted=false', '?unexpected=true']) {
+			await app
+				.httpRequest()
+				.get('/api/articles' + query)
+				.expect(400);
+			await app.httpRequest().get(`/api/articles/${saved.id}${query}`).expect(400);
+		}
+		await write(
+			'delete',
+			'/api/articles/00000000-0000-4000-8000-000000000000',
+			{ revision: 1 },
+			404,
+		);
+		await write(
+			'put',
+			`/api/articles/${saved.id}`,
+			{ ...input, revision: 1, deletedAt: null },
+			400,
 		);
 	});
 });

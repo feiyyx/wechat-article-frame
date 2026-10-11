@@ -117,12 +117,12 @@ async function writeArticle(path: string, method: string, body: unknown, signal:
 	);
 }
 
-export async function listArticles(signal?: AbortSignal): Promise<ArticleList> {
+export async function listArticles(signal?: AbortSignal, deleted = false): Promise<ArticleList> {
 	const { articleListSchema } = await import('../../../backend/app/lib/article-document');
 	return requestArticle(
 		async (signal) => {
 			return responseData(
-				await fetch('/api/articles', {
+				await fetch(deleted ? '/api/articles?deleted=true' : '/api/articles', {
 					signal,
 					cache: 'no-store',
 					credentials: 'same-origin',
@@ -157,7 +157,8 @@ export async function renameArticle(
 	if (
 		renamed.id !== id.data ||
 		renamed.revision !== document.revision + 1 ||
-		renamed.name !== parsed.data.name
+		renamed.name !== parsed.data.name ||
+		renamed.deletedAt !== null
 	) {
 		throw new ArticleRequestError(
 			'INVALID_RESPONSE',
@@ -167,7 +168,11 @@ export async function renameArticle(
 	return renamed;
 }
 
-export async function readArticle(id: string, signal?: AbortSignal): Promise<ArticleDocument> {
+export async function readArticle(
+	id: string,
+	signal?: AbortSignal,
+	deleted = false,
+): Promise<ArticleDocument> {
 	const { articleIdSchema, articleDocumentSchema } =
 		await import('../../../backend/app/lib/article-document');
 	const parsed = articleIdSchema.safeParse(id);
@@ -177,7 +182,7 @@ export async function readArticle(id: string, signal?: AbortSignal): Promise<Art
 	const document = await requestArticle(
 		async (signal) => {
 			return responseData(
-				await fetch(`/api/articles/${parsed.data}`, {
+				await fetch(`/api/articles/${parsed.data}${deleted ? '?deleted=true' : ''}`, {
 					signal,
 					cache: 'no-store',
 					credentials: 'same-origin',
@@ -188,7 +193,7 @@ export async function readArticle(id: string, signal?: AbortSignal): Promise<Art
 		articleDocumentSchema,
 		signal,
 	);
-	if (document.id !== parsed.data) {
+	if (document.id !== parsed.data || Boolean(document.deletedAt) !== deleted) {
 		throw new ArticleRequestError(
 			'INVALID_RESPONSE',
 			'服务返回的文章与请求不一致，当前草稿已保留。',
@@ -220,7 +225,8 @@ export async function saveArticle(
 	}, articleDocumentSchema);
 	if (
 		(document && (saved.id !== document.id || saved.revision !== document.revision + 1)) ||
-		(!document && saved.revision !== 1)
+		(!document && saved.revision !== 1) ||
+		saved.deletedAt !== null
 	) {
 		throw new ArticleRequestError(
 			'INVALID_RESPONSE',
@@ -228,4 +234,51 @@ export async function saveArticle(
 		);
 	}
 	return saved;
+}
+
+export async function duplicateArticle(document: ArticleMetadata): Promise<ArticleDocument> {
+	const { articleRevisionSchema, articleDocumentSchema, articleIdSchema } =
+		await import('../../../backend/app/lib/article-document');
+	const body = articleRevisionSchema.parse({ revision: document.revision });
+	const id = articleIdSchema.parse(document.id);
+	const copy = await requestArticle(async (signal) => {
+		return writeArticle(`/api/articles/${id}/duplicate`, 'POST', body, signal);
+	}, articleDocumentSchema);
+	if (copy.id === id || copy.revision !== 1 || copy.deletedAt !== null) {
+		throw new ArticleRequestError(
+			'INVALID_RESPONSE',
+			'副本结果无法确认，请刷新列表检查；原文章未被覆盖。',
+		);
+	}
+	return copy;
+}
+
+export async function changeArticleDeletion(
+	document: ArticleMetadata,
+	deleted: boolean,
+): Promise<ArticleMetadata> {
+	const { articleRevisionSchema, articleMetadataSchema, articleIdSchema } =
+		await import('../../../backend/app/lib/article-document');
+	const body = articleRevisionSchema.parse({ revision: document.revision });
+	const id = articleIdSchema.parse(document.id);
+	const result = await requestArticle(async (signal) => {
+		return writeArticle(
+			`/api/articles/${id}${deleted ? '' : '/restore'}`,
+			deleted ? 'DELETE' : 'POST',
+			body,
+			signal,
+		);
+	}, articleMetadataSchema);
+	const expectedRevision = document.revision + (Boolean(document.deletedAt) === deleted ? 0 : 1);
+	if (
+		result.id !== id ||
+		result.revision !== expectedRevision ||
+		Boolean(result.deletedAt) !== deleted
+	) {
+		throw new ArticleRequestError(
+			'INVALID_RESPONSE',
+			'删除或恢复结果无法确认，请刷新列表检查。当前编辑内容已保留。',
+		);
+	}
+	return result;
 }

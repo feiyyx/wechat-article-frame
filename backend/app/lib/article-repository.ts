@@ -13,7 +13,7 @@ import {
 	type ArticleList,
 } from './article-document';
 import { articleStyleVersion } from './article-style';
-import { articleMetadata } from './article-fields';
+import { articleInput, articleMetadata } from './article-fields';
 
 type FileSystem = Pick<typeof files, 'mkdir' | 'lstat' | 'open' | 'rename' | 'rm' | 'readdir'>;
 // Services are request-scoped. The queue must instead be shared by all requests.
@@ -78,7 +78,7 @@ export class ArticleRepository {
 		await this.checkedDirectory(join(this.directory, 'articles'), create);
 		return join(this.directory, 'articles', id);
 	}
-	async list(): Promise<ArticleList> {
+	async list(deleted = false): Promise<ArticleList> {
 		const directory = join(this.directory, 'articles');
 		try {
 			await this.checkedDirectory(this.directory);
@@ -112,7 +112,10 @@ export class ArticleRepository {
 						if (stat.isSymbolicLink()) {
 							return;
 						}
-						result.articles.push(articleMetadata(await this.read(entry.name)));
+						const document = await this.snapshot(entry.name);
+						if (Boolean(document.deletedAt) === deleted) {
+							result.articles.push(articleMetadata(document));
+						}
 					} catch (error) {
 						result.issues.push({
 							id: entry.name,
@@ -135,7 +138,8 @@ export class ArticleRepository {
 		}
 		result.articles.sort((left, right) => {
 			return (
-				Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+				Date.parse(deleted ? right.deletedAt! : right.updatedAt) -
+				Date.parse(deleted ? left.deletedAt! : left.updatedAt) ||
 				(left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
 			);
 		});
@@ -144,7 +148,51 @@ export class ArticleRepository {
 		});
 		return result;
 	}
-	async read(value: string): Promise<ArticleDocument> {
+	private active(document: ArticleDocument) {
+		if (document.deletedAt) {
+			throw new ApiError(
+				410,
+				'ARTICLE_DELETED',
+				'文章已删除，请到文章列表的“已删除”中恢复，或将当前内容另存为副本。',
+			);
+		}
+	}
+	private checkRevision(document: ArticleDocument, revision: number) {
+		if (document.revision !== revision) {
+			throw new ApiError(
+				409,
+				'ARTICLE_CONFLICT',
+				'文章已有修改或删除状态变化，请保留当前内容并刷新列表核对最新版本。',
+			);
+		}
+	}
+	private nextVersion(document: ArticleDocument) {
+		if (document.revision === Number.MAX_SAFE_INTEGER) {
+			throw new ApiError(
+				409,
+				'ARTICLE_CONFLICT',
+				'文章修订号已达上限，请保留当前内容并另存为副本。',
+			);
+		}
+		return {
+			updatedAt: new Date(
+				Math.max(Date.now(), Date.parse(document.updatedAt) + 1),
+			).toISOString(),
+			revision: document.revision + 1,
+		};
+	}
+	async read(value: string, deleted = false): Promise<ArticleDocument> {
+		const document = await this.snapshot(value);
+		if (deleted) {
+			if (!document.deletedAt) {
+				throw new ApiError(409, 'ARTICLE_NOT_DELETED', '文章已恢复，请刷新正常文章列表。');
+			}
+		} else {
+			this.active(document);
+		}
+		return document;
+	}
+	private async snapshot(value: string): Promise<ArticleDocument> {
 		const id = this.id(value);
 		try {
 			const folder = await this.location(id);
@@ -216,6 +264,7 @@ export class ArticleRepository {
 			throw new ApiError(413, 'DOCUMENT_TOO_LARGE', '文章文件过大，请缩小正文后重试。');
 		}
 		const temporary = join(folder, `.${randomUUID()}.tmp`);
+		let published = false;
 		try {
 			const handle = await this.io.open(
 				temporary,
@@ -230,11 +279,15 @@ export class ArticleRepository {
 			}
 			await this.checkedDirectory(folder);
 			await this.io.rename(temporary, join(folder, 'article.json'));
+			published = true;
 		} finally {
-			await this.io.rm(temporary, { force: true });
+			if (!published) {
+				await this.io.rm(temporary, { force: true });
+			}
 		}
 	}
 	async create(document: ArticleDocument): Promise<ArticleDocument> {
+		document = articleDocumentSchema.parse(document);
 		const id = this.id(document.id);
 		return serial(join(this.directory, id), async () => {
 			const destination = await this.location(id, true);
@@ -250,44 +303,87 @@ export class ArticleRepository {
 			await this.checkedDirectory(staging, true);
 			const temporary = join(staging, randomUUID());
 			await this.io.mkdir(temporary);
+			let published = false;
 			try {
 				await this.write(temporary, document);
 				await this.checkedDirectory(join(this.directory, 'articles'));
 				await this.io.rename(temporary, destination);
+				published = true;
 				return document;
 			} finally {
-				await this.io.rm(temporary, { force: true, recursive: true });
+				if (!published) {
+					await this.io.rm(temporary, { force: true, recursive: true });
+				}
 			}
 		});
 	}
-	async update(value: string, input: ArticleInput, revision: number): Promise<ArticleDocument> {
-		return this.patch(value, input, revision);
+	async update(
+		value: string,
+		input: ArticleInput,
+		revision: number,
+		normalize?: (content: string) => string,
+	): Promise<ArticleDocument> {
+		return this.patch(value, input, revision, normalize);
 	}
 	async rename(value: string, name: string, revision: number): Promise<ArticleDocument> {
 		return this.patch(value, { name }, revision);
+	}
+	async duplicate(
+		value: string,
+		revision: number,
+		normalize: (content: string) => string,
+	): Promise<ArticleDocument> {
+		const id = this.id(value);
+		return serial(join(this.directory, id), async () => {
+			const source = await this.snapshot(id);
+			this.checkRevision(source, revision);
+			this.active(source);
+			const now = new Date().toISOString();
+			return this.create({
+				...articleInput(source),
+				name: source.name.slice(0, 117) + ' 副本',
+				content: normalize(source.content),
+				id: randomUUID(),
+				deletedAt: null,
+				createdAt: now,
+				updatedAt: now,
+				revision: 1,
+			});
+		});
+	}
+	async setDeleted(value: string, revision: number, deleted: boolean): Promise<ArticleDocument> {
+		const id = this.id(value);
+		return serial(join(this.directory, id), async () => {
+			const previous = await this.snapshot(id);
+			this.checkRevision(previous, revision);
+			if (Boolean(previous.deletedAt) === deleted) {
+				return previous;
+			}
+			const next = this.nextVersion(previous);
+			const document = { ...previous, ...next, deletedAt: deleted ? next.updatedAt : null };
+			await this.write(await this.location(id), document);
+			return document;
+		});
 	}
 	private async patch(
 		value: string,
 		input: Partial<ArticleInput>,
 		revision: number,
+		normalize?: (content: string) => string,
 	): Promise<ArticleDocument> {
 		const id = this.id(value);
 		return serial(join(this.directory, id), async () => {
-			const previous = await this.read(id);
-			if (previous.revision !== revision || revision === Number.MAX_SAFE_INTEGER) {
-				throw new ApiError(
-					409,
-					'ARTICLE_CONFLICT',
-					'文章已被其他标签页修改，请保留当前草稿并重新打开最新版本。',
-				);
-			}
+			const previous = await this.snapshot(id);
+			this.checkRevision(previous, revision);
+			this.active(previous);
+			const prepared =
+				normalize && input.content !== undefined
+					? { ...input, content: normalize(input.content) }
+					: input;
 			const document: ArticleDocument = {
 				...previous,
-				...input,
-				updatedAt: new Date(
-					Math.max(Date.now(), Date.parse(previous.updatedAt) + 1),
-				).toISOString(),
-				revision: revision + 1,
+				...prepared,
+				...this.nextVersion(previous),
 			};
 			await this.write(await this.location(id), document);
 			return document;

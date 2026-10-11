@@ -34,7 +34,11 @@ export function useArticleListPreview() {
 		loading.value = true;
 		controller = new AbortController();
 		try {
-			const result = await readArticle(article.id, controller.signal);
+			const result = await readArticle(
+				article.id,
+				controller.signal,
+				Boolean(article.deletedAt),
+			);
 			if (!disposed && current === epoch) {
 				document.value = result;
 				selected.value = articleMetadata(result);

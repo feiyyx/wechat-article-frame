@@ -4,13 +4,15 @@ import {
 	onBeforeUnmount,
 	watch,
 } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import type { ArticleList, ArticleMetadata } from '../../../../backend/app/lib/article-document';
 import {
 	listArticles,
 	readArticle,
 	renameArticle,
 	ArticleRequestError,
+	duplicateArticle,
+	changeArticleDeletion,
 } from '../../request/article';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { useArticleListPreview } from './articles-preview.store';
@@ -19,6 +21,10 @@ type ArticleAction = { kind: 'new' } | { kind: 'open'; article: ArticleMetadata 
 
 export function useArticlesPage() {
 	const router = useRouter();
+	const route = useRoute();
+	const deletedMode = computed(() => {
+		return route.query.deleted === 'true';
+	});
 	const draft = useEditorDraftStore();
 	const preview = useArticleListPreview();
 	const data = ref<ArticleList>({ articles: [], issues: [] });
@@ -31,16 +37,24 @@ export function useArticlesPage() {
 	const renameTarget = ref<ArticleMetadata | null>(null);
 	const renameName = ref('');
 	const renameError = ref('');
+	const deleteTarget = ref<ArticleMetadata | null>(null);
+	const deleteError = ref('');
+	const mutating = ref('');
 	const pendingAction = ref<ArticleAction | null>(null);
 	let disposed = false;
 	let epoch = 0;
 	let listController: AbortController | undefined;
 	let openController: AbortController | undefined;
 	const busy = computed(() => {
-		return draft.article.saving || renaming.value || Boolean(opening.value);
+		return (
+			draft.article.saving ||
+			renaming.value ||
+			Boolean(opening.value) ||
+			Boolean(mutating.value)
+		);
 	});
 	async function refresh() {
-		if (renaming.value || opening.value) {
+		if (renaming.value || opening.value || mutating.value) {
 			return;
 		}
 		listController?.abort();
@@ -51,7 +65,7 @@ export function useArticlesPage() {
 		renameTarget.value = null;
 		renameError.value = '';
 		try {
-			const result = await listArticles(listController.signal);
+			const result = await listArticles(listController.signal, deletedMode.value);
 			if (!disposed && current === epoch) {
 				data.value = result;
 				preview.synchronize(result.articles);
@@ -68,7 +82,7 @@ export function useArticlesPage() {
 		}
 	}
 	function startRename(article: ArticleMetadata) {
-		if (busy.value || pendingAction.value) {
+		if (busy.value || pendingAction.value || deleteTarget.value || deletedMode.value) {
 			return;
 		}
 		renameTarget.value = article;
@@ -103,7 +117,9 @@ export function useArticlesPage() {
 				renameError.value =
 					(error instanceof Error ? error.message : '重命名失败，请重试。') +
 					(error instanceof ArticleRequestError &&
-						['ARTICLE_CONFLICT', 'ARTICLE_NOT_FOUND'].includes(error.code)
+						['ARTICLE_CONFLICT', 'ARTICLE_NOT_FOUND', 'ARTICLE_DELETED'].includes(
+							error.code,
+						)
 						? ' 请取消并刷新列表后重试。'
 						: '');
 			}
@@ -151,7 +167,12 @@ export function useArticlesPage() {
 		}
 	}
 	async function requestAction(action: ArticleAction) {
-		if (busy.value || pendingAction.value) {
+		if (
+			busy.value ||
+			pendingAction.value ||
+			deleteTarget.value ||
+			(action.kind === 'open' && deletedMode.value)
+		) {
 			return;
 		}
 		cancelRename();
@@ -173,6 +194,106 @@ export function useArticlesPage() {
 		pendingAction.value = null;
 		await perform(action);
 	}
+	async function switchMode(deleted: boolean) {
+		if (
+			busy.value ||
+			pendingAction.value ||
+			deleteTarget.value ||
+			deleted === deletedMode.value
+		) {
+			return;
+		}
+		await router.replace({ path: '/articles', query: deleted ? { deleted: 'true' } : {} });
+	}
+	function requestDelete(article: ArticleMetadata) {
+		if (busy.value || pendingAction.value || deleteTarget.value || deletedMode.value) {
+			return;
+		}
+		cancelRename();
+		deleteTarget.value = article;
+		deleteError.value = '';
+		message.value = '';
+		actionError.value = '';
+	}
+	function cancelDelete() {
+		if (!mutating.value) {
+			deleteTarget.value = null;
+			deleteError.value = '';
+		}
+	}
+	async function deleteArticle() {
+		const target = deleteTarget.value;
+		if (!target || busy.value) {
+			return;
+		}
+		mutating.value = target.id;
+		deleteError.value = '';
+		let succeeded = false;
+		try {
+			const deleted = await changeArticleDeletion(target, true);
+			draft.markArticleDeleted(deleted.id);
+			if (!disposed) {
+				if (preview.selected.value?.id === target.id) {
+					preview.close();
+				}
+				deleteTarget.value = null;
+				message.value = `“${deleted.name}”已删除，可在“已删除”中恢复。`;
+				succeeded = true;
+			}
+		} catch (error) {
+			if (!disposed) {
+				deleteError.value =
+					(error instanceof Error ? error.message : '删除失败，请重试。') +
+					' 当前内容已保留；可取消并刷新列表核对。';
+			}
+		} finally {
+			mutating.value = '';
+		}
+		if (succeeded) {
+			await refresh();
+		}
+	}
+	async function mutate(article: ArticleMetadata, restore: boolean) {
+		if (
+			busy.value ||
+			pendingAction.value ||
+			deleteTarget.value ||
+			restore !== deletedMode.value
+		) {
+			return;
+		}
+		cancelRename();
+		mutating.value = article.id;
+		actionError.value = '';
+		message.value = '';
+		let succeeded = false;
+		try {
+			const result = restore
+				? await changeArticleDeletion(article, false)
+				: await duplicateArticle(article);
+			if (!disposed) {
+				message.value = restore
+					? `“${result.name}”已恢复，请重新打开以继续编辑。`
+					: `已创建“${result.name}”，当前编辑内容保持。`;
+				succeeded = true;
+			}
+		} catch (error) {
+			if (!disposed) {
+				actionError.value =
+					(error instanceof Error ? error.message : '操作失败，请重试。') +
+					' 当前编辑内容已保留，可刷新列表核对。';
+			}
+		} finally {
+			mutating.value = '';
+		}
+		if (succeeded) {
+			if (restore && deletedMode.value) {
+				await switchMode(false);
+			} else {
+				await refresh();
+			}
+		}
+	}
 	onBeforeUnmount(() => {
 		disposed = true;
 		epoch++;
@@ -189,9 +310,28 @@ export function useArticlesPage() {
 			}
 		},
 	);
-	void refresh();
+	watch(
+		deletedMode,
+		() => {
+			listController?.abort();
+			epoch++;
+			preview.close();
+			data.value = { articles: [], issues: [] };
+			void refresh();
+		},
+		{ immediate: true },
+	);
 	return {
 		preview,
+		deletedMode,
+		switchMode,
+		deleteTarget,
+		deleteError,
+		mutating,
+		requestDelete,
+		cancelDelete,
+		deleteArticle,
+		mutate,
 		data,
 		loading,
 		loadError,

@@ -26,6 +26,7 @@ export const articleInputSchema = z
 export const articleUpdateSchema = articleInputSchema.extend({ revision });
 export const articleDocumentSchema = articleInputSchema.extend({
 	id: articleIdSchema,
+	deletedAt: z.iso.datetime().nullable().default(null),
 	createdAt: z.iso.datetime(),
 	updatedAt: z.iso.datetime(),
 	revision,
@@ -36,11 +37,16 @@ export const articleMetadataSchema = articleDocumentSchema.pick({
 	name: true,
 	title: true,
 	status: true,
+	deletedAt: true,
 	createdAt: true,
 	updatedAt: true,
 	revision: true,
 });
 export const articleRenameSchema = articleInputSchema.pick({ name: true }).extend({ revision });
+export const articleRevisionSchema = z.object({ revision }).strict();
+export const articleQuerySchema = z
+	.object({ deleted: z.enum(['true', 'false']).optional() })
+	.strict();
 export const articleListSchema = z
 	.object({
 		articles: z.array(articleMetadataSchema),

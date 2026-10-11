@@ -17,6 +17,7 @@ export default defineComponent({
 		const page = useArticlesPage();
 		const renameInput = ref<HTMLInputElement>();
 		const cancelButton = ref<HTMLButtonElement>();
+		const deleteCancel = ref<HTMLButtonElement>();
 		const root = ref<HTMLElement>();
 		const previewPanel = ref<HTMLElement>();
 		watch(
@@ -49,8 +50,32 @@ export default defineComponent({
 				cancelButton.value?.focus();
 			}
 		});
+		watch(page.deleteTarget, async (target, previous) => {
+			await nextTick();
+			if (target) {
+				deleteCancel.value?.focus();
+			} else if (previous) {
+				const button =
+					root.value?.querySelector<HTMLButtonElement>(
+						`[data-article-id="${previous.id}"] [data-action="delete"]`,
+					) ??
+					root.value?.querySelector<HTMLButtonElement>('[data-action="view-active"]');
+				button?.focus();
+			}
+		});
+		watch(page.deletedMode, async (deleted) => {
+			await nextTick();
+			root.value
+				?.querySelector<HTMLButtonElement>(
+					deleted ? '[data-action="view-deleted"]' : '[data-action="view-active"]',
+				)
+				?.focus();
+		});
 		return () => {
-			const disabled = page.busy.value || Boolean(page.pendingAction.value);
+			const disabled =
+				page.busy.value ||
+				Boolean(page.pendingAction.value) ||
+				Boolean(page.deleteTarget.value);
 			return (
 				<div
 					ref={root}
@@ -86,6 +111,71 @@ export default defineComponent({
 							</UiButton>
 						</div>
 					</header>
+					<nav class="article-list-modes" aria-label="文章列表范围">
+						<UiButton
+							data-action="view-active"
+							aria-pressed={!page.deletedMode.value}
+							disabled={disabled}
+							onClick={() => {
+								void page.switchMode(false);
+							}}
+						>
+							文章
+						</UiButton>
+						<UiButton
+							data-action="view-deleted"
+							aria-pressed={page.deletedMode.value}
+							disabled={disabled}
+							onClick={() => {
+								void page.switchMode(true);
+							}}
+						>
+							已删除
+						</UiButton>
+					</nav>
+					{page.deletedMode.value && (
+						<UiNotice message="已删除文章的正文和图片引用仍保留。可点击名称只读查看，恢复后继续编辑。" />
+					)}
+					{page.deleteTarget.value && (
+						<section
+							class="article-confirm"
+							role="alertdialog"
+							aria-labelledby="article-delete-title"
+							aria-describedby="article-delete-description"
+							onKeydown={(event) => {
+								if (event.key === 'Escape') {
+									event.preventDefault();
+									page.cancelDelete();
+								}
+							}}
+						>
+							<h2 id="article-delete-title">删除文章？</h2>
+							<p id="article-delete-description">
+								“{page.deleteTarget.value.name}
+								”将移入“已删除”列表，文件和图片仍保留，可随时恢复。当前未保存内容也会保留。
+							</p>
+							<div class="articles-actions">
+								<button
+									ref={deleteCancel}
+									type="button"
+									class="ui-button ui-button--secondary"
+									disabled={Boolean(page.mutating.value)}
+									onClick={page.cancelDelete}
+								>
+									取消
+								</button>
+								<UiButton
+									class="article-delete-button"
+									data-action="confirm-delete"
+									loading={Boolean(page.mutating.value)}
+									onClick={page.deleteArticle}
+								>
+									确认删除
+								</UiButton>
+							</div>
+							{page.deleteError.value && <p role="alert">{page.deleteError.value}</p>}
+						</section>
+					)}
 					{page.pendingAction.value && (
 						<section
 							class="article-confirm"
@@ -142,12 +232,21 @@ export default defineComponent({
 							) : (
 								<>
 									{page.data.value.articles.length ? (
-										<section aria-label="已保存文章" class="article-list">
+										<section
+											aria-label={
+												page.deletedMode.value ? '已删除文章' : '已保存文章'
+											}
+											class="article-list"
+										>
 											<div class="article-list-caption">
 												<span>
 													{page.data.value.articles.length} 篇文章
 												</span>
-												<span>按最近修改排序</span>
+												<span>
+													{page.deletedMode.value
+														? '按删除时间排序'
+														: '按最近修改排序'}
+												</span>
 											</div>
 											{page.data.value.articles.map((article) => {
 												return (
@@ -164,7 +263,11 @@ export default defineComponent({
 														data-article-id={article.id}
 													>
 														<div class="article-row-content">
-															<span class="article-status">草稿</span>
+															<span class="article-status">
+																{page.deletedMode.value
+																	? '已删除'
+																	: '草稿'}
+															</span>
 															<h2>
 																<button
 																	type="button"
@@ -179,16 +282,7 @@ export default defineComponent({
 																			? 'article-list-preview'
 																			: undefined
 																	}
-																	disabled={
-																		page.renaming.value ||
-																		Boolean(
-																			page.opening.value,
-																		) ||
-																		Boolean(
-																			page.pendingAction
-																				.value,
-																		)
-																	}
+																	disabled={disabled}
 																	onClick={() => {
 																		void page.preview.select(
 																			article,
@@ -205,9 +299,19 @@ export default defineComponent({
 																</p>
 															)}
 															<p class="article-dates">
-																修改于{' '}
-																<time datetime={article.updatedAt}>
-																	{articleTime(article.updatedAt)}
+																{page.deletedMode.value
+																	? '删除于'
+																	: '修改于'}{' '}
+																<time
+																	datetime={
+																		article.deletedAt ||
+																		article.updatedAt
+																	}
+																>
+																	{articleTime(
+																		article.deletedAt ||
+																		article.updatedAt,
+																	)}
 																</time>
 																<span>
 																	创建于{' '}
@@ -222,32 +326,86 @@ export default defineComponent({
 															</p>
 														</div>
 														<div class="articles-actions">
-															<UiButton
-																data-action="rename"
-																disabled={disabled}
-																onClick={() => {
-																	page.startRename(article);
-																}}
-															>
-																重命名
-															</UiButton>
-															<UiButton
-																data-action="open"
-																variant="primary"
-																disabled={disabled}
-																loading={
-																	page.opening.value ===
-																	article.id
-																}
-																onClick={() => {
-																	void page.requestAction({
-																		kind: 'open',
-																		article,
-																	});
-																}}
-															>
-																打开文章
-															</UiButton>
+															{page.deletedMode.value ? (
+																<UiButton
+																	data-action="restore"
+																	variant="primary"
+																	disabled={disabled}
+																	loading={
+																		page.mutating.value ===
+																		article.id
+																	}
+																	onClick={() => {
+																		void page.mutate(
+																			article,
+																			true,
+																		);
+																	}}
+																>
+																	恢复文章
+																</UiButton>
+															) : (
+																<>
+																	<UiButton
+																		data-action="duplicate"
+																		disabled={disabled}
+																		loading={
+																			page.mutating.value ===
+																			article.id
+																		}
+																		onClick={() => {
+																			void page.mutate(
+																				article,
+																				false,
+																			);
+																		}}
+																	>
+																		复制副本
+																	</UiButton>
+																	<UiButton
+																		data-action="rename"
+																		disabled={disabled}
+																		onClick={() => {
+																			page.startRename(
+																				article,
+																			);
+																		}}
+																	>
+																		重命名
+																	</UiButton>
+																	<UiButton
+																		data-action="open"
+																		variant="primary"
+																		disabled={disabled}
+																		loading={
+																			page.opening.value ===
+																			article.id
+																		}
+																		onClick={() => {
+																			void page.requestAction(
+																				{
+																					kind: 'open',
+																					article,
+																				},
+																			);
+																		}}
+																	>
+																		打开文章
+																	</UiButton>
+																	<UiButton
+																		data-action="delete"
+																		class="article-delete-button"
+																		disabled={disabled}
+																		onClick={() => {
+																			page.requestDelete(
+																				article,
+																			);
+																		}}
+																	>
+																		删除
+																	</UiButton>
+																</>
+															)}
 														</div>
 														{page.renameTarget.value?.id ===
 															article.id && (
@@ -337,8 +495,16 @@ export default defineComponent({
 									) : (
 										<UiState
 											kind="empty"
-											title="还没有保存的文章"
-											description="新建一篇文章，保存后就能在这里找到它。"
+											title={
+												page.deletedMode.value
+													? '没有已删除的文章'
+													: '还没有保存的文章'
+											}
+											description={
+												page.deletedMode.value
+													? '删除的文章会保留在这里，供查看和恢复。'
+													: '新建一篇文章，保存后就能在这里找到它。'
+											}
 										/>
 									)}
 									{page.data.value.issues.length > 0 && (
@@ -379,7 +545,11 @@ export default defineComponent({
 							>
 								<header class="article-list-preview-heading">
 									<div>
-										<span class="eyebrow">已保存文章预览</span>
+										<span class="eyebrow">
+											{page.deletedMode.value
+												? '已删除文章 · 只读预览'
+												: '已保存文章预览'}
+										</span>
 										<h2 id="article-list-preview-heading">
 											{page.preview.selected.value.name}
 										</h2>
@@ -409,11 +579,15 @@ export default defineComponent({
 									page.preview.document.value && (
 										<>
 											<p class="article-preview-saved-at">
-												保存于{' '}
+												{page.deletedMode.value ? '删除于' : '保存于'}{' '}
 												<time
-													datetime={page.preview.document.value.updatedAt}
+													datetime={
+														page.preview.document.value.deletedAt ||
+														page.preview.document.value.updatedAt
+													}
 												>
 													{articleTime(
+														page.preview.document.value.deletedAt ||
 														page.preview.document.value.updatedAt,
 													)}
 												</time>
@@ -431,8 +605,16 @@ export default defineComponent({
 													page.preview.document.value.previewDate ||
 													undefined
 												}
-												hint="展示最近保存的正文；空作者和日期使用示意值。"
-												footer="以上为最近保存版本的阅读效果"
+												hint={
+													page.deletedMode.value
+														? '只读查看删除前的正文；恢复后可继续编辑。'
+														: '展示最近保存的正文；空作者和日期使用示意值。'
+												}
+												footer={
+													page.deletedMode.value
+														? '以上为已删除文章的只读阅读效果'
+														: '以上为最近保存版本的阅读效果'
+												}
 											/>
 										</>
 									)
