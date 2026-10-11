@@ -1,4 +1,17 @@
-import type { ArticleDocument, ArticleInput } from './article-document';
+import type { ArticleDocument, ArticleInput, ArticleMetadata } from './article-document';
+
+export function articleMetadata(document: ArticleDocument): ArticleMetadata {
+	return {
+		id: document.id,
+		type: document.type,
+		name: document.name,
+		title: document.title,
+		status: document.status,
+		createdAt: document.createdAt,
+		updatedAt: document.updatedAt,
+		revision: document.revision,
+	};
+}
 
 // Project already validated documents to editable fields without loading the validator in views.
 export function articleInput(document: ArticleDocument): ArticleInput {

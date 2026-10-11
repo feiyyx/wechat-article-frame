@@ -30,7 +30,28 @@ export const articleDocumentSchema = articleInputSchema.extend({
 	updatedAt: z.iso.datetime(),
 	revision,
 });
+export const articleMetadataSchema = articleDocumentSchema.pick({
+	id: true,
+	type: true,
+	name: true,
+	title: true,
+	status: true,
+	createdAt: true,
+	updatedAt: true,
+	revision: true,
+});
+export const articleRenameSchema = articleInputSchema.pick({ name: true }).extend({ revision });
+export const articleListSchema = z
+	.object({
+		articles: z.array(articleMetadataSchema),
+		issues: z.array(
+			z.object({ id: articleIdSchema, code: z.string(), message: z.string() }).strict(),
+		),
+	})
+	.strict();
 export type ArticleInput = z.infer<typeof articleInputSchema>;
 export type ArticleDocument = z.infer<typeof articleDocumentSchema>;
+export type ArticleMetadata = z.infer<typeof articleMetadataSchema>;
+export type ArticleList = z.infer<typeof articleListSchema>;
 
 export { articleInput } from './article-fields';

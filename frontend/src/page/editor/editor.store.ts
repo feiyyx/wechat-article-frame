@@ -56,10 +56,7 @@ export function useEditorPage() {
 		);
 	});
 	const dirty = computed(() => {
-		return (
-			!draft.article.baseline ||
-			JSON.stringify(draft.articleSnapshot()) !== JSON.stringify(draft.article.baseline)
-		);
+		return draft.articleDirty();
 	});
 	const saveStatus = computed(() => {
 		return draft.article.saving

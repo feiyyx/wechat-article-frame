@@ -12,10 +12,11 @@ const quickActions: Record<string, string> = {
 	articles: '进入文章列表',
 	editor: '开始写文章',
 	templates: '进入模板列表',
+	drafts: '进入草稿列表',
 };
 const quickLinks = navigation
 	.filter((item) => {
-		return ['articles', 'editor', 'templates'].includes(item.key);
+		return ['articles', 'editor', 'drafts', 'templates'].includes(item.key);
 	})
 	.map((item, index) => {
 		return {

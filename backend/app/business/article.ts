@@ -2,8 +2,15 @@ import { Service } from 'egg';
 import { randomUUID } from 'node:crypto';
 import { persistentArticleContent } from '../lib/article-content';
 import type { ArticleInput } from '../lib/article-document';
+import { articleMetadata } from '../lib/article-fields';
 
 export default class ArticleBusiness extends Service {
+	async list() {
+		return this.service.article.list();
+	}
+	async rename(id: string, name: string, revision: number) {
+		return articleMetadata(await this.service.article.rename(id, name, revision));
+	}
 	async create(input: ArticleInput) {
 		const now = new Date().toISOString();
 		return this.service.article.create({

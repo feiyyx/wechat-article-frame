@@ -147,4 +147,153 @@ describe('article disk storage', () => {
 			assert.equal(await files.readFile(path, 'utf8'), value);
 		}
 	});
+	it('returns an empty initial list without creating directories, but rejects a whole scan failure', async () => {
+		assert.deepEqual(await repository.list(), { articles: [], issues: [] });
+		assert.deepEqual(await files.readdir(directory), []);
+		await repository.create(document());
+		const broken = new ArticleRepository(directory, {
+			...files,
+			readdir: async () => {
+				throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+			},
+		});
+		await assert.rejects(broken.list(), { code: 'EACCES' });
+	});
+	it('rebuilds a stable metadata list from documents with no index or full content', async () => {
+		const first = document('00000000-0000-4000-8000-000000000001');
+		const second = document('00000000-0000-4000-8000-000000000002');
+		const newest = { ...document(), updatedAt: '2026-10-11T00:00:00.000Z' };
+		for (const value of [second, newest, first]) {
+			await repository.create(value);
+		}
+		const result = await new ArticleRepository(directory).list();
+		assert.deepEqual(
+			result.articles.map((article) => {
+				return article.id;
+			}),
+			[newest.id, first.id, second.id],
+		);
+		assert.equal(JSON.stringify(result).includes('保存的正文'), false);
+		assert.equal(
+			result.articles.some((article) => {
+				return 'content' in article || 'resources' in article;
+			}),
+			false,
+		);
+		assert.deepEqual(await files.readdir(directory), ['.staging', 'articles']);
+	});
+	it('isolates corrupt, missing, mismatched and unsupported records and ignores staging and links', async () => {
+		const healthy = await repository.create(document());
+		const fixtures = [
+			['{broken', 'INVALID_DOCUMENT'],
+			[null, 'ARTICLE_NOT_FOUND'],
+			[JSON.stringify({ ...document(), type: 'template' }), 'INVALID_DOCUMENT'],
+			[JSON.stringify({ ...document(), formatVersion: 2 }), 'UNSUPPORTED_DOCUMENT_VERSION'],
+			[JSON.stringify({ ...document(), styleVersion: 2 }), 'UNSUPPORTED_DOCUMENT_VERSION'],
+			[JSON.stringify(document()), 'INVALID_DOCUMENT'],
+		];
+		const expected = [];
+		for (const [source, code] of fixtures) {
+			const id = randomUUID();
+			const folder = join(directory, 'articles', id);
+			await files.mkdir(folder);
+			if (source !== null) {
+				await files.writeFile(join(folder, 'article.json'), source);
+			}
+			expected.push({ id, code, source });
+		}
+		const articles = join(directory, 'articles');
+		await files.mkdir(join(articles, '.staging'));
+		await files.mkdir(join(articles, 'not-a-uuid'));
+		await files.writeFile(join(articles, `.${randomUUID()}.tmp`), '{partial');
+		await files.symlink(join(articles, healthy.id), join(articles, randomUUID()));
+		const linkedFile = join(articles, randomUUID());
+		await files.mkdir(linkedFile);
+		await files.symlink(
+			join(articles, healthy.id, 'article.json'),
+			join(linkedFile, 'article.json'),
+		);
+		const result = await repository.list();
+		assert.deepEqual(
+			result.articles.map((article) => {
+				return article.id;
+			}),
+			[healthy.id],
+		);
+		assert.deepEqual(
+			result.issues.map(({ id, code }) => {
+				return { id, code };
+			}),
+			expected
+				.map(({ id, code }) => {
+					return { id, code };
+				})
+				.sort((left, right) => {
+					return left.id.localeCompare(right.id);
+				}),
+		);
+		assert.deepEqual(await repository.read(healthy.id), healthy);
+		for (const { id, source } of expected) {
+			if (source !== null) {
+				assert.equal(
+					await files.readFile(join(articles, id, 'article.json'), 'utf8'),
+					source,
+				);
+			}
+		}
+	});
+	it('renames only the name and shares revision checks and atomic failure handling with body updates', async () => {
+		const saved = await repository.create(document());
+		const results = await Promise.allSettled([
+			repository.rename(saved.id, '新名称', 1),
+			new ArticleRepository(directory).update(
+				saved.id,
+				{ ...articleInput(saved), content: '<p>并发正文</p>' },
+				1,
+			),
+		]);
+		assert.equal(
+			results.filter((result) => {
+				return result.status === 'fulfilled';
+			}).length,
+			1,
+		);
+		assert.equal(
+			results.find((result) => {
+				return result.status === 'rejected';
+			}).reason.code,
+			'ARTICLE_CONFLICT',
+		);
+		const previous = await repository.read(saved.id);
+		const renamed = await repository.rename(saved.id, '仅改名称', previous.revision);
+		assert.deepEqual(
+			{
+				...renamed,
+				name: previous.name,
+				updatedAt: previous.updatedAt,
+				revision: previous.revision,
+			},
+			previous,
+		);
+		const source = await files.readFile(
+			join(directory, 'articles', saved.id, 'article.json'),
+			'utf8',
+		);
+		const broken = new ArticleRepository(directory, {
+			...files,
+			rename: async () => {
+				throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+			},
+		});
+		await assert.rejects(broken.rename(saved.id, '失败名称', renamed.revision), {
+			code: 'ENOSPC',
+		});
+		assert.equal(
+			await files.readFile(join(directory, 'articles', saved.id, 'article.json'), 'utf8'),
+			source,
+		);
+		assert.deepEqual(await files.readdir(join(directory, 'articles', saved.id)), [
+			'article.json',
+		]);
+	});
 });

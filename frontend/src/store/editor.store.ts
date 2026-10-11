@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia';
-import type { ArticleDocument, ArticleInput } from '../../../backend/app/lib/article-document';
+import type {
+	ArticleDocument,
+	ArticleInput,
+	ArticleMetadata,
+} from '../../../backend/app/lib/article-document';
 import { articleInput } from '../../../backend/app/lib/article-fields';
 import { articleStyleVersion } from '../../../backend/app/lib/article-style';
 import { cleanArticleHtml } from '../component/editor/sanitize-html';
@@ -13,6 +17,8 @@ function emptyMetadata() {
 		previewDate: null as string | null,
 	};
 }
+const initialArticleContent =
+	'<h2>开始写下你的文章</h2><p>在这里输入正文，或粘贴带格式的内容。</p>';
 
 function canonical(input: ArticleInput): ArticleInput {
 	return {
@@ -29,7 +35,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 	state: () => {
 		return {
 			drafts: {
-				article: '<h2>开始写下你的文章</h2><p>在这里输入正文，或粘贴带格式的内容。</p>',
+				article: initialArticleContent,
 				template: '<h2>模板标题</h2><p>在这里准备可复用的文章结构。</p>',
 			},
 			titles: { article: '', template: '' },
@@ -59,6 +65,47 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				status: 'draft',
 				resources: [],
 			});
+		},
+		articleDirty(): boolean {
+			return (
+				!this.article.baseline ||
+				JSON.stringify(this.articleSnapshot()) !== JSON.stringify(this.article.baseline)
+			);
+		},
+		hasUnsavedArticle(): boolean {
+			if (this.article.baseline) {
+				return this.articleDirty();
+			}
+			const input = this.articleSnapshot();
+			return Boolean(
+				input.name ||
+				input.title ||
+				input.summary ||
+				input.author ||
+				input.previewDate ||
+				(input.content !== '<p></p>' &&
+					input.content !==
+					canonical({ ...input, content: initialArticleContent }).content),
+			);
+		},
+		acceptRename(metadata: ArticleMetadata, previousRevision: number) {
+			const document = this.article.document;
+			const baseline = this.article.baseline;
+			if (!document || !baseline || document.id !== metadata.id) {
+				return;
+			}
+			if (document.revision !== previousRevision) {
+				this.article.failed = true;
+				this.article.message = '文章已有更新，当前草稿仍基于旧版本。请保留草稿并重新打开。';
+				return;
+			}
+			if (this.titles.article.trim() === baseline.name) {
+				this.titles.article = metadata.name;
+			}
+			this.article.document = { ...document, ...metadata };
+			this.article.baseline = { ...baseline, name: metadata.name };
+			this.article.failed = false;
+			this.article.message = '文章名称已更新，未保存的修改已保留。';
 		},
 		openArticle(document: ArticleDocument) {
 			this.article.generation++;

@@ -229,4 +229,107 @@ describe('article persistence API', () => {
 			app.config.storage.directory = previous;
 		}
 	});
+	it('lists new, edited and renamed metadata after restart without sending the body', async () => {
+		const created = (await write('post', '/api/articles', input, 201)).body.data;
+		const updated = (
+			await write(
+				'put',
+				`/api/articles/${created.id}`,
+				{ ...articleInput(created), content: '<p>继续创作</p>', revision: 1 },
+				200,
+			)
+		).body.data;
+		const renamed = (
+			await write(
+				'patch',
+				`/api/articles/${created.id}/name`,
+				{ name: '  列表中的新名称  ', revision: 2 },
+				200,
+			)
+		).body.data;
+		assert.equal(renamed.name, '列表中的新名称');
+		assert.equal(renamed.revision, 3);
+		assert.equal('content' in renamed, false);
+		await app.close();
+		await start();
+		const result = await app.httpRequest().get('/api/articles').expect(200);
+		assert.equal(result.headers['cache-control'], 'no-store');
+		assert.equal(result.body.data.articles[0].id, created.id);
+		assert.equal(result.body.data.articles[0].name, renamed.name);
+		assert.equal(
+			result.body.data.articles.some((article) => {
+				return 'content' in article;
+			}),
+			false,
+		);
+		const detail = (await app.httpRequest().get(`/api/articles/${created.id}`).expect(200)).body
+			.data;
+		assert.equal(detail.content, updated.content);
+		assert.equal(detail.title, updated.title);
+	});
+	it('protects rename with CSRF, strict name/revision validation, conflicts and missing-document errors', async () => {
+		const saved = (await write('post', '/api/articles', input, 201)).body.data;
+		const path = `/api/articles/${saved.id}/name`;
+		await app.httpRequest().patch(path).send({ name: '未经校验', revision: 1 }).expect(403);
+		for (const body of [
+			{ name: ' ', revision: 1 },
+			{ name: 'x'.repeat(121), revision: 1 },
+			{ name: '名称' },
+			{ name: '名称', revision: 0 },
+			{ name: '名称', revision: 1, content: '<p>覆盖</p>' },
+		]) {
+			await write('patch', path, body, 400);
+		}
+		await write('patch', path, { name: '改名成功', revision: 1 }, 200);
+		assert.equal(
+			(await write('patch', path, { name: '冲突', revision: 1 }, 409)).body.error.code,
+			'ARTICLE_CONFLICT',
+		);
+		assert.equal(
+			(
+				await write(
+					'patch',
+					'/api/articles/00000000-0000-4000-8000-000000000000/name',
+					{ name: '已不存在', revision: 1 },
+					404,
+				)
+			).body.error.code,
+			'ARTICLE_NOT_FOUND',
+		);
+		assert.equal(
+			(await app.httpRequest().get(`/api/articles/${saved.id}`)).body.data.name,
+			'改名成功',
+		);
+	});
+	it('reports individual invalid documents while healthy ones open and reports a whole directory failure', async () => {
+		const healthy = (await write('post', '/api/articles', input, 201)).body.data;
+		const badId = '00000000-0000-4000-8000-000000000099';
+		await files.mkdir(join(directory, 'articles', badId));
+		await files.writeFile(join(directory, 'articles', badId, 'article.json'), '{broken');
+		const result = (await app.httpRequest().get('/api/articles').expect(200)).body.data;
+		assert.ok(
+			result.articles.some((article) => {
+				return article.id === healthy.id;
+			}),
+		);
+		assert.ok(
+			result.issues.some((issue) => {
+				return issue.id === badId && issue.code === 'INVALID_DOCUMENT';
+			}),
+		);
+		await app.httpRequest().get(`/api/articles/${healthy.id}`).expect(200);
+		const previous = app.config.storage.directory;
+		try {
+			app.config.storage.directory = join(directory, 'articles', badId, 'article.json');
+			const failure = await app.httpRequest().get('/api/articles').expect(503);
+			assert.equal(failure.body.success, false);
+			assert.equal(JSON.stringify(failure.body).includes(directory), false);
+		} finally {
+			app.config.storage.directory = previous;
+		}
+		assert.equal(
+			await files.readFile(join(directory, 'articles', badId, 'article.json'), 'utf8'),
+			'{broken',
+		);
+	});
 });

@@ -10,10 +10,12 @@ import {
 	articleFormatVersion,
 	type ArticleDocument,
 	type ArticleInput,
+	type ArticleList,
 } from './article-document';
 import { articleStyleVersion } from './article-style';
+import { articleMetadata } from './article-fields';
 
-type FileSystem = Pick<typeof files, 'mkdir' | 'lstat' | 'open' | 'rename' | 'rm'>;
+type FileSystem = Pick<typeof files, 'mkdir' | 'lstat' | 'open' | 'rename' | 'rm' | 'readdir'>;
 // Services are request-scoped. The queue must instead be shared by all requests.
 const writes = new Map<string, Promise<unknown>>();
 
@@ -75,6 +77,72 @@ export class ArticleRepository {
 		await this.checkedDirectory(this.directory);
 		await this.checkedDirectory(join(this.directory, 'articles'), create);
 		return join(this.directory, 'articles', id);
+	}
+	async list(): Promise<ArticleList> {
+		const directory = join(this.directory, 'articles');
+		try {
+			await this.checkedDirectory(this.directory);
+			await this.checkedDirectory(directory);
+		} catch (error) {
+			if (errorCode(error) === 'ENOENT') {
+				return { articles: [], issues: [] };
+			}
+			throw error;
+		}
+		const entries = await this.io.readdir(directory, { withFileTypes: true, encoding: 'utf8' });
+		const result: ArticleList = { articles: [], issues: [] };
+		const ids = entries.filter((entry) => {
+			const id = articleIdSchema.safeParse(entry.name);
+			// Generated UUID paths are canonical lowercase; never follow a directory alias.
+			return (
+				entry.isDirectory() &&
+				!entry.isSymbolicLink() &&
+				id.success &&
+				id.data === entry.name
+			);
+		});
+		// Bound simultaneous file reads even when a data directory contains many documents.
+		for (let offset = 0; offset < ids.length; offset += 8) {
+			await Promise.all(
+				ids.slice(offset, offset + 8).map(async (entry) => {
+					try {
+						const stat = await this.io.lstat(
+							join(directory, entry.name, 'article.json'),
+						);
+						if (stat.isSymbolicLink()) {
+							return;
+						}
+						result.articles.push(articleMetadata(await this.read(entry.name)));
+					} catch (error) {
+						result.issues.push({
+							id: entry.name,
+							code:
+								error instanceof ApiError
+									? error.code
+									: errorCode(error) === 'ENOENT'
+										? 'ARTICLE_NOT_FOUND'
+										: 'STORAGE_ERROR',
+							message:
+								error instanceof ApiError
+									? error.message
+									: errorCode(error) === 'ENOENT'
+										? '文章文件缺失，请检查目录并保留现有数据。'
+										: '文章文件无法读取，请检查文件权限并保留原文件。',
+						});
+					}
+				}),
+			);
+		}
+		result.articles.sort((left, right) => {
+			return (
+				Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+				(left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+			);
+		});
+		result.issues.sort((left, right) => {
+			return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+		});
+		return result;
 	}
 	async read(value: string): Promise<ArticleDocument> {
 		const id = this.id(value);
@@ -193,6 +261,16 @@ export class ArticleRepository {
 		});
 	}
 	async update(value: string, input: ArticleInput, revision: number): Promise<ArticleDocument> {
+		return this.patch(value, input, revision);
+	}
+	async rename(value: string, name: string, revision: number): Promise<ArticleDocument> {
+		return this.patch(value, { name }, revision);
+	}
+	private async patch(
+		value: string,
+		input: Partial<ArticleInput>,
+		revision: number,
+	): Promise<ArticleDocument> {
 		const id = this.id(value);
 		return serial(join(this.directory, id), async () => {
 			const previous = await this.read(id);

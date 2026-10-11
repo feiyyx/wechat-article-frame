@@ -1,6 +1,11 @@
 import { Controller } from 'egg';
 import { z } from 'zod';
-import { articleIdSchema, articleInputSchema, articleUpdateSchema } from '../lib/article-document';
+import {
+	articleIdSchema,
+	articleInputSchema,
+	articleUpdateSchema,
+	articleRenameSchema,
+} from '../lib/article-document';
 import { ApiError } from '../lib/api-error';
 
 function validate<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -19,6 +24,16 @@ function validate<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 export default class ArticleController extends Controller {
+	async list() {
+		const data = await this.ctx.business.article.list();
+		this.ctx.body = { success: true, data };
+	}
+	async rename() {
+		const id = validate(articleIdSchema, this.ctx.params.id);
+		const { name, revision } = validate(articleRenameSchema, this.ctx.request.body);
+		const data = await this.ctx.business.article.rename(id, name, revision);
+		this.ctx.body = { success: true, data };
+	}
 	async token() {
 		this.ctx.body = { success: true, data: { token: this.ctx.csrf } };
 	}

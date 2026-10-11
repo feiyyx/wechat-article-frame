@@ -11,6 +11,8 @@ export default defineComponent({
 		html: { type: String, required: true },
 		title: { type: String, default: '文章标题' },
 		author: { type: String, default: '文章工作台' },
+		hint: { type: String, default: '标题与正文同步草稿；作者和日期为预览示意。' },
+		footer: { type: String, default: '以上为当前草稿的阅读效果' },
 		date: {
 			type: String,
 			default: () => {
@@ -77,7 +79,7 @@ export default defineComponent({
 							</div>
 						</div>
 					</div>
-					<p class="preview-hint">标题与正文同步草稿；作者和日期为预览示意。</p>
+					<p class="preview-hint">{props.hint}</p>
 				</section>
 			);
 		};

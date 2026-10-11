@@ -6,11 +6,12 @@ import { navigation } from './navigation';
 import EditorPage from '../page/editor/editor';
 import EditorCompatibilityPage from '../page/editor-compat/editor-compat';
 import PreviewPage from '../page/preview/preview';
+import ArticlesPage from '../page/articles/articles';
 
 const pages: Record<string, typeof HomePage> = {
 	home: HomePage,
 	editor: EditorPage,
-	preview: PreviewPage,
+	articles: ArticlesPage,
 };
 
 export function createAppRouter(history: RouterHistory = createWebHistory('/')) {
@@ -24,6 +25,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory('/')) 
 					component: pages[item.key] ?? WorkspacePage,
 				};
 			}),
+			{ path: '/preview', name: 'preview', component: PreviewPage },
 			{
 				path: '/dev/editor-compatibility',
 				name: 'editor-compatibility',

@@ -1,4 +1,10 @@
-import type { ArticleDocument, ArticleInput } from '../../../backend/app/lib/article-document';
+import type {
+	ArticleDocument,
+	ArticleInput,
+	ArticleList,
+	ArticleMetadata,
+} from '../../../backend/app/lib/article-document';
+import type { z } from 'zod';
 
 export class ArticleRequestError extends Error {
 	constructor(
@@ -36,10 +42,11 @@ async function responseData(response: Response): Promise<unknown> {
 	throw new ArticleRequestError('INVALID_RESPONSE', '服务响应格式不正确，请保留草稿并重试。');
 }
 
-async function requestArticle(
+async function requestArticle<T>(
 	operation: (signal: AbortSignal) => Promise<unknown>,
+	schema: z.ZodType<T>,
 	externalSignal?: AbortSignal,
-): Promise<ArticleDocument> {
+): Promise<T> {
 	const controller = new AbortController();
 	const abort = () => {
 		controller.abort();
@@ -53,8 +60,7 @@ async function requestArticle(
 		controller.abort();
 	}, 15000);
 	try {
-		const { articleDocumentSchema } = await import('../../../backend/app/lib/article-document');
-		const result = articleDocumentSchema.safeParse(await operation(controller.signal));
+		const result = schema.safeParse(await operation(controller.signal));
 		if (!result.success) {
 			throw new ArticleRequestError(
 				'INVALID_RESPONSE',
@@ -78,22 +84,110 @@ async function requestArticle(
 	}
 }
 
+async function writeArticle(path: string, method: string, body: unknown, signal: AbortSignal) {
+	const session = await responseData(
+		await fetch('/api/csrf-token', {
+			signal,
+			cache: 'no-store',
+			credentials: 'same-origin',
+			headers: { Accept: 'application/json' },
+		}),
+	);
+	if (
+		!session ||
+		typeof session !== 'object' ||
+		!('token' in session) ||
+		typeof session.token !== 'string' ||
+		!session.token
+	) {
+		throw new ArticleRequestError('INVALID_RESPONSE', '请求校验信息无法读取，请重试。');
+	}
+	return responseData(
+		await fetch(path, {
+			method,
+			signal,
+			credentials: 'same-origin',
+			headers: {
+				'Content-Type': 'application/json',
+				Accept: 'application/json',
+				'x-csrf-token': session.token,
+			},
+			body: JSON.stringify(body),
+		}),
+	);
+}
+
+export async function listArticles(signal?: AbortSignal): Promise<ArticleList> {
+	const { articleListSchema } = await import('../../../backend/app/lib/article-document');
+	return requestArticle(
+		async (signal) => {
+			return responseData(
+				await fetch('/api/articles', {
+					signal,
+					cache: 'no-store',
+					credentials: 'same-origin',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		articleListSchema,
+		signal,
+	);
+}
+
+export async function renameArticle(
+	document: ArticleMetadata,
+	name: string,
+): Promise<ArticleMetadata> {
+	const { articleRenameSchema, articleMetadataSchema, articleIdSchema } =
+		await import('../../../backend/app/lib/article-document');
+	const parsed = articleRenameSchema.safeParse({ name, revision: document.revision });
+	const id = articleIdSchema.safeParse(document.id);
+	if (!parsed.success || !id.success) {
+		throw new ArticleRequestError(
+			'INVALID_PARAMETER',
+			!parsed.success
+				? (parsed.error.issues[0]?.message ?? '请检查文章名称。')
+				: '文章 ID 不正确。',
+		);
+	}
+	const renamed = await requestArticle(async (signal) => {
+		return writeArticle(`/api/articles/${id.data}/name`, 'PATCH', parsed.data, signal);
+	}, articleMetadataSchema);
+	if (
+		renamed.id !== id.data ||
+		renamed.revision !== document.revision + 1 ||
+		renamed.name !== parsed.data.name
+	) {
+		throw new ArticleRequestError(
+			'INVALID_RESPONSE',
+			'重命名结果与请求不一致，请刷新列表确认。当前草稿已保留。',
+		);
+	}
+	return renamed;
+}
+
 export async function readArticle(id: string, signal?: AbortSignal): Promise<ArticleDocument> {
-	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
+	const { articleIdSchema, articleDocumentSchema } =
+		await import('../../../backend/app/lib/article-document');
 	const parsed = articleIdSchema.safeParse(id);
 	if (!parsed.success) {
 		throw new ArticleRequestError('INVALID_ID', '文章链接中的 ID 不正确，请检查链接。');
 	}
-	const document = await requestArticle(async (signal) => {
-		return responseData(
-			await fetch(`/api/articles/${parsed.data}`, {
-				signal,
-				cache: 'no-store',
-				credentials: 'same-origin',
-				headers: { Accept: 'application/json' },
-			}),
-		);
-	}, signal);
+	const document = await requestArticle(
+		async (signal) => {
+			return responseData(
+				await fetch(`/api/articles/${parsed.data}`, {
+					signal,
+					cache: 'no-store',
+					credentials: 'same-origin',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		articleDocumentSchema,
+		signal,
+	);
 	if (document.id !== parsed.data) {
 		throw new ArticleRequestError(
 			'INVALID_RESPONSE',
@@ -107,7 +201,8 @@ export async function saveArticle(
 	input: ArticleInput,
 	document: Pick<ArticleDocument, 'id' | 'revision'> | null,
 ): Promise<ArticleDocument> {
-	const { articleInputSchema } = await import('../../../backend/app/lib/article-document');
+	const { articleInputSchema, articleDocumentSchema } =
+		await import('../../../backend/app/lib/article-document');
 	const parsed = articleInputSchema.safeParse(input);
 	if (!parsed.success) {
 		throw new ArticleRequestError(
@@ -116,39 +211,13 @@ export async function saveArticle(
 		);
 	}
 	const saved = await requestArticle(async (signal) => {
-		const session = await responseData(
-			await fetch('/api/csrf-token', {
-				signal,
-				cache: 'no-store',
-				credentials: 'same-origin',
-				headers: { Accept: 'application/json' },
-			}),
+		return writeArticle(
+			document ? `/api/articles/${document.id}` : '/api/articles',
+			document ? 'PUT' : 'POST',
+			document ? { ...parsed.data, revision: document.revision } : parsed.data,
+			signal,
 		);
-		if (
-			!session ||
-			typeof session !== 'object' ||
-			!('token' in session) ||
-			typeof session.token !== 'string' ||
-			!session.token
-		) {
-			throw new ArticleRequestError('INVALID_RESPONSE', '请求校验信息无法读取，请重试。');
-		}
-		return responseData(
-			await fetch(document ? `/api/articles/${document.id}` : '/api/articles', {
-				method: document ? 'PUT' : 'POST',
-				signal,
-				credentials: 'same-origin',
-				headers: {
-					'Content-Type': 'application/json',
-					Accept: 'application/json',
-					'x-csrf-token': session.token,
-				},
-				body: JSON.stringify(
-					document ? { ...parsed.data, revision: document.revision } : parsed.data,
-				),
-			}),
-		);
-	});
+	}, articleDocumentSchema);
 	if (
 		(document && (saved.id !== document.id || saved.revision !== document.revision + 1)) ||
 		(!document && saved.revision !== 1)

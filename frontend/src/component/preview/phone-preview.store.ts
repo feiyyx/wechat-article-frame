@@ -15,6 +15,7 @@ export interface PreviewContent {
 	title: string;
 	author: string;
 	date: string;
+	footer: string;
 }
 
 export function usePhonePreview(props: PreviewContent) {
@@ -50,6 +51,7 @@ export function usePhonePreview(props: PreviewContent) {
 			['.article-title', props.title],
 			['.article-author', props.author],
 			['.article-date', props.date],
+			['.article-footer', props.footer],
 		];
 		for (const [selector, text] of fields) {
 			const element = doc?.querySelector(selector);
@@ -94,7 +96,7 @@ export function usePhonePreview(props: PreviewContent) {
 		};
 	}
 	watch(() => {
-		return [props.html, props.title, props.author, props.date];
+		return [props.html, props.title, props.author, props.date, props.footer];
 	}, updateDocument);
 	watch(
 		() => {

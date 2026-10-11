@@ -48,7 +48,7 @@ test('all navigation entries open their page and highlight the current route', a
 	for (const [name, title] of [
 		['articles', '文章列表'],
 		['editor', '写文章'],
-		['preview', '文章预览'],
+		['drafts', '草稿列表'],
 		['templates', '模板列表'],
 		['home', '我的创作空间'],
 	]) {
@@ -96,4 +96,26 @@ test('unknown route has no active menu and can return home', async () => {
 	await app.get('.empty-page a').trigger('click');
 	await flushPromises();
 	expect(app.get('h1').text()).toBe('我的创作空间');
+});
+
+test('drafts replace the preview tab and the home entry opens an honest pending page', async () => {
+	const { app, router } = await openApp();
+	expect(app.find('[data-nav="preview"]').exists()).toBe(false);
+	expect(app.get('[data-nav="drafts"]').attributes('href')).toBe('/drafts');
+	expect(
+		app.findAll('.feature-card').map((card) => {
+			return card.attributes('href');
+		}),
+	).toEqual(['/articles', '/editor', '/drafts', '/templates']);
+	await app.get('.feature-card[href="/drafts"] h3').trigger('click');
+	await flushPromises();
+	expect(router.currentRoute.value.path).toBe('/drafts');
+	expect(app.get('h1').text()).toBe('草稿列表');
+	expect(document.title).toBe('草稿列表 · 文章工作台');
+	expect(app.get('[data-state="pending"]').text()).toContain('草稿保存与继续编辑功能即将开放');
+	expect(app.get('.workspace-page-heading button').attributes('disabled')).toBeDefined();
+	await router.push('/preview');
+	await flushPromises();
+	expect(app.get('h1').text()).toBe('文章预览');
+	expect(app.findAll('.navigation-link.is-active')).toHaveLength(0);
 });

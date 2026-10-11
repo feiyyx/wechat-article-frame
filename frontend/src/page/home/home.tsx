@@ -98,7 +98,9 @@ export default defineComponent({
 												? '文章列表'
 												: feature.label === '模板'
 													? '模板列表'
-													: feature.label}
+													: feature.label === '草稿'
+														? '草稿列表'
+														: feature.label}
 										</h3>
 										<p>{feature.description}</p>
 										<span class="feature-action">
@@ -110,7 +112,7 @@ export default defineComponent({
 						</div>
 					</section>
 					<p class="home-note">
-						写文章时可即时查看手机阅读效果，文章保存与模板管理将陆续开放。
+						已保存的文章可在列表中查看阅读效果，草稿保存与模板管理将陆续开放。
 					</p>
 				</div>
 			);

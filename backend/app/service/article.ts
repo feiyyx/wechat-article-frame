@@ -24,6 +24,16 @@ export default class ArticleService extends Service {
 			return repository.read(id);
 		});
 	}
+	async list() {
+		return this.storage((repository) => {
+			return repository.list();
+		});
+	}
+	async rename(id: string, name: string, revision: number) {
+		return this.storage((repository) => {
+			return repository.rename(id, name, revision);
+		});
+	}
 	async create(document: ArticleDocument) {
 		return this.storage((repository) => {
 			return repository.create(document);

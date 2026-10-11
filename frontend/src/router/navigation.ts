@@ -18,10 +18,10 @@ export const navigation = [
 		description: '进入写作页面，准备内容与排版。',
 	},
 	{
-		key: 'preview',
-		path: '/preview',
-		label: '预览',
-		description: '检查文章与模板的阅读效果。',
+		key: 'drafts',
+		path: '/drafts',
+		label: '草稿',
+		description: '保存写作进度，继续未完成的内容。',
 	},
 	{
 		key: 'templates',
@@ -44,6 +44,7 @@ export function getPageTitle(name: unknown, kind: unknown): string {
 	const titles: Record<string, string> = {
 		home: '首页',
 		articles: '文章列表',
+		drafts: '草稿列表',
 		templates: '模板列表',
 	};
 	return titles[String(name)] ?? '页面不存在';
