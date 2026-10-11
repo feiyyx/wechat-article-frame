@@ -3,7 +3,7 @@ import { useRoute } from 'vue-router';
 import { getPageTitle } from '../../router/navigation';
 
 const descriptions: Record<string, string> = {
-	articles: '保存与读取功能开放后，你的文章会集中显示在这里。',
+	articles: '文章列表将在后续接通；目前可在编辑页保存，并通过保存后的编辑链接重新打开文章。',
 	templates: '模板功能开放后，你可以在这里保存和复用常用排版。',
 	editor: '富文本编辑区域即将开放，之后可以在这里输入正文、粘贴内容和调整排版。',
 	preview: '手机阅读预览即将开放，之后可以在这里检查文字、图片和阅读留白。',

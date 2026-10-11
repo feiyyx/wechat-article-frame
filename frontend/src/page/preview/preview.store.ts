@@ -16,6 +16,7 @@ export function usePreviewPage() {
 	});
 	const previewTitle = computed(() => {
 		return (
+			(kind.value === 'article' ? draft.article.metadata.title.trim() : '') ||
 			draft.$state.titles?.[kind.value]?.trim() ||
 			(kind.value === 'template' ? '模板标题' : '文章标题')
 		);
@@ -27,9 +28,18 @@ export function usePreviewPage() {
 		};
 	};
 	const editorLink = computed(() => {
-		return { path: '/editor', query: { kind: kind.value } };
+		return {
+			path: '/editor',
+			query: {
+				kind: kind.value,
+				...(kind.value === 'article' && draft.article.document
+					? { id: draft.article.document.id }
+					: {}),
+			},
+		};
 	});
 	return {
+		draft,
 		kind,
 		title,
 		html,

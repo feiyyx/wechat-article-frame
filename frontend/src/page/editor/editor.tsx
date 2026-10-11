@@ -20,18 +20,50 @@ export default defineComponent({
 							<h1>{page.title.value}</h1>
 						</div>
 						<div class="editor-page-actions">
-							<UiButton
-								variant={page.previewOpen.value ? 'secondary' : 'primary'}
-								aria-expanded={page.previewOpen.value}
+							<button
+								type="button"
+								role="switch"
+								class="editor-preview-toggle"
+								aria-checked={page.previewOpen.value}
 								aria-controls="editor-preview-panel"
-								onClick={() => {
-									page.previewOpen.value = !page.previewOpen.value;
-								}}
+								onClick={page.togglePreview}
 							>
-								{page.previewOpen.value ? '收起预览' : '即时预览'}
-							</UiButton>
-							<UiButton data-action="save" disabled>
-								保存即将开放
+								<span>即时预览</span>
+								<span class="editor-preview-toggle-track" aria-hidden="true">
+									<span class="editor-preview-toggle-thumb" />
+								</span>
+							</button>
+							{page.kind.value === 'article' && (
+								<>
+									<UiButton
+										disabled={page.draft.article.saving || page.loading.value}
+										onClick={page.newArticle}
+									>
+										新建文章
+									</UiButton>
+									{(page.draft.article.document || page.loadError.value) && (
+										<UiButton
+											disabled={
+												page.draft.article.saving || page.loading.value
+											}
+											onClick={page.reopen}
+										>
+											重新打开
+										</UiButton>
+									)}
+								</>
+							)}
+							<UiButton
+								data-action="save"
+								loading={page.draft.article.saving && page.kind.value === 'article'}
+								disabled={
+									page.kind.value === 'template' ||
+									page.loading.value ||
+									!!page.loadError.value
+								}
+								onClick={page.save}
+							>
+								{page.kind.value === 'template' ? '模板保存即将开放' : '保存文章'}
 							</UiButton>
 						</div>
 					</div>
@@ -56,16 +88,40 @@ export default defineComponent({
 						]}
 					>
 						<div class="editor-column">
-							<UiNotice message="当前标题与正文只在本次页面会话中保留；刷新前请另行备份，文章保存功能将在后续开放。" />
+							{page.kind.value === 'article' ? (
+								<>
+									<UiNotice
+										message={
+											page.loading.value
+												? '正在读取文章…'
+												: `${page.saveStatus.value}。保存后可通过当前链接恢复；未保存修改仍只在本会话中保留。`
+										}
+									/>
+									{page.draft.article.message && (
+										<UiNotice
+											tone={page.draft.article.failed ? 'error' : 'success'}
+											message={page.draft.article.message}
+										/>
+									)}
+								</>
+							) : (
+								<UiNotice message="模板标题与正文仍只在本次会话中保留，模板保存将在后续开放。" />
+							)}
+							{page.loadError.value && (
+								<UiNotice tone="error" message={page.loadError.value} />
+							)}
 							<label class="document-title-field">
 								<span>
-									{page.kind.value === 'template' ? '模板名称' : '文章名称'}
-									（预览标题）
+									{page.kind.value === 'template'
+										? '模板名称（预览标题）'
+										: '文章名称'}
 								</span>
 								<input
 									name="document-title"
 									type="text"
 									value={page.documentTitle.value}
+									maxlength="120"
+									disabled={page.loading.value || !!page.loadError.value}
 									placeholder={
 										page.kind.value === 'template'
 											? '请输入模板名称'
@@ -75,10 +131,57 @@ export default defineComponent({
 									onInput={page.updateTitle}
 								/>
 								<small id="document-name-help">
-									名称用于识别文档及手机预览；正文标题请在下方选中文字，通过标题下拉框设置。
+									名称用于识别文档，也作为默认预览标题；文章可在“预览信息”中单独设置标题。正文标题通过下方编辑器设置。
 								</small>
 							</label>
+							{page.kind.value === 'article' && (
+								<details class="article-metadata">
+									<summary>预览信息（随文章保存）</summary>
+									<fieldset
+										disabled={page.loading.value || !!page.loadError.value}
+									>
+										<label>
+											预览标题
+											<input
+												name="preview-title"
+												maxlength="200"
+												value={page.draft.article.metadata.title}
+												placeholder="留空时使用文章名称"
+												onInput={(event) => {
+													page.updateMetadata('title', event);
+												}}
+											/>
+										</label>
+										<label>
+											作者
+											<input
+												name="preview-author"
+												maxlength="100"
+												value={page.draft.article.metadata.author}
+												placeholder="留空时使用预览示意作者"
+												onInput={(event) => {
+													page.updateMetadata('author', event);
+												}}
+											/>
+										</label>
+										<label>
+											预览日期
+											<input
+												name="preview-date"
+												type="date"
+												value={
+													page.draft.article.metadata.previewDate ?? ''
+												}
+												onInput={(event) => {
+													page.updateMetadata('previewDate', event);
+												}}
+											/>
+										</label>
+									</fieldset>
+								</details>
+							)}
 							<RichTextEditor
+								readonly={page.loading.value || !!page.loadError.value}
 								modelValue={page.html.value}
 								onUpdate:modelValue={(html: string) => {
 									page.html.value = html;
@@ -102,6 +205,16 @@ export default defineComponent({
 								<PhonePreview
 									html={page.html.value}
 									title={page.previewTitle.value}
+									author={
+										page.kind.value === 'article'
+											? page.draft.article.metadata.author || undefined
+											: undefined
+									}
+									date={
+										page.kind.value === 'article'
+											? page.draft.article.metadata.previewDate || undefined
+											: undefined
+									}
 								/>
 							</aside>
 						)}

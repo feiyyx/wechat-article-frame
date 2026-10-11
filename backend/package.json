@@ -8,7 +8,7 @@
 		"build": "node scripts/build.cjs",
 		"test": "npm run build && mocha --timeout 10000 --exit \"test/**/*.test.cjs\"",
 		"test:unit": "npm run build && mocha --timeout 10000 --exit \"test/unit/**/*.test.cjs\"",
-		"test:interface": "npm run build && mocha --timeout 10000 --exit test/health.test.cjs",
+		"test:interface": "npm run build && mocha --timeout 10000 --exit \"test/*.test.cjs\"",
 		"typecheck": "tsc --project tsconfig.json --noEmit"
 	},
 	"egg": {

@@ -72,6 +72,28 @@ test('adapter content events reach the parent model and readiness clears loading
 	expect(wrapper.attributes('aria-busy')).toBe('false');
 });
 
+test('a load completed before initialization restores editing without remounting', async () => {
+	wrapper = mount(RichTextEditor, { props: { readonly: true } });
+	const adapter = wrapper.getComponent(TinyEditor);
+	const instance = adapter.vm;
+	await wrapper.setProps({ readonly: false, modelValue: '<p>读取完成</p>' });
+	const setMode = jest.fn();
+	adapter.vm.$emit(
+		'init',
+		{},
+		{
+			mode: { set: setMode },
+			getContent: () => {
+				return '<p>读取完成</p>';
+			},
+		},
+	);
+	await wrapper.vm.$nextTick();
+	expect(setMode).toHaveBeenCalledWith('design');
+	expect(adapter.vm).toBe(instance);
+	expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+});
+
 test('failed load reports an error and unmount clears startup timers', async () => {
 	jest.useFakeTimers();
 	wrapper = mount(RichTextEditor);

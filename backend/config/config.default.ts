@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { EggAppInfo, EggAppConfig, PowerPartial } from 'egg';
+import type {
+	EggAppInfo,
+	EggAppConfig,
+	PowerPartial,
+	Context,
+} from 'egg';
+import { respondApiError } from '../app/lib/api-response-error';
 
 export default (appInfo: EggAppInfo) => {
 	const directory = process.env.DATA_DIR ?? resolve(appInfo.baseDir, '../data');
@@ -13,6 +19,12 @@ export default (appInfo: EggAppInfo) => {
 			},
 		},
 		middleware: ['apiResponse'],
+		bodyParser: { jsonLimit: '8mb' },
+		onerror: {
+			json(error: unknown, ctx: Context) {
+				respondApiError(ctx, error);
+			},
+		},
 		customLoader: {
 			business: {
 				directory: 'app/business',

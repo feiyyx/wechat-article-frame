@@ -1,4 +1,4 @@
-import { defineComponent } from 'vue';
+import { defineComponent, nextTick } from 'vue';
 import TinyEditor from '@tinymce/tinymce-vue';
 import type { Editor } from 'tinymce';
 import UiNotice from '../ui/notice';
@@ -86,7 +86,15 @@ export default defineComponent({
 						readonly={props.readonly}
 						modelEvents="input change undo redo compositionend setcontent"
 						{...{
-							onInit: state.ready,
+							onInit: (event: unknown, editor: Editor) => {
+								state.ready(event, editor);
+								// TinyMCE applies initial readonly in a later handler of the same init event.
+								void nextTick(() => {
+									if (!editor.removed) {
+										editor.mode?.set(props.readonly ? 'readonly' : 'design');
+									}
+								});
+							},
 							'onUpdate:modelValue': (html: string) => {
 								return emit('update:modelValue', html);
 							},

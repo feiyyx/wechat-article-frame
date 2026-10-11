@@ -35,9 +35,22 @@ export default defineComponent({
 							);
 						})}
 					</nav>
-					<UiNotice message="此处展示当前会话的草稿，刷新页面会恢复初始内容。" />
+					<UiNotice message="此处展示当前会话的草稿；已保存文章请返回其编辑链接重新打开。" />
 					<div class="standalone-preview">
-						<PhonePreview html={page.html.value} title={page.previewTitle.value} />
+						<PhonePreview
+							html={page.html.value}
+							title={page.previewTitle.value}
+							author={
+								page.kind.value === 'article'
+									? page.draft.article.metadata.author || undefined
+									: undefined
+							}
+							date={
+								page.kind.value === 'article'
+									? page.draft.article.metadata.previewDate || undefined
+									: undefined
+							}
+						/>
 					</div>
 				</div>
 			);

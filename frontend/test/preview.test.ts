@@ -1,5 +1,6 @@
 import {
 	afterEach,
+	beforeEach,
 	expect,
 	jest,
 	test,
@@ -12,6 +13,7 @@ import { createAppRouter } from '../src/router';
 import PhonePreview from '../src/component/preview/phone-preview';
 import RichTextEditor from '../src/component/editor/rich-text-editor';
 import { useEditorDraftStore } from '../src/store/editor.store';
+import { previewOpenStorageKey } from '../src/store/preview.store';
 import { previewDocument, sanitizePreviewHtml } from '../src/component/preview/preview-document';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -30,9 +32,13 @@ jest.mock('../src/component/editor/rich-text-editor', () => {
 });
 
 let wrapper: VueWrapper | undefined;
+beforeEach(() => {
+	window.localStorage.clear();
+});
 afterEach(() => {
 	wrapper?.unmount();
 	wrapper = undefined;
+	window.localStorage.clear();
 });
 
 test('preview restores the reported paragraph alignment when only the span carries it', () => {
@@ -66,7 +72,7 @@ test('publication titles sync to both previews and stay separate from body headi
 	await router.push('/editor?kind=template');
 	await flushPromises();
 	await wrapper.get('[name="document-title"]').setValue('独立的模板标题');
-	await wrapper.get('[aria-controls="editor-preview-panel"]').trigger('click');
+	expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true');
 	expect(wrapper.getComponent(PhonePreview).props('title')).toBe('独立的模板标题');
 	await router.push('/editor');
 	await flushPromises();
@@ -219,4 +225,55 @@ test('split preview follows edits, changes device, and closes without remounting
 	await wrapper.get('.preview-edit-link').trigger('click');
 	await flushPromises();
 	expect(wrapper.getComponent(RichTextEditor).props('modelValue')).toBe('<p>未保存的草稿</p>');
+});
+
+test('the preview switch defaults off and restores the last choice after a fresh app mount', async () => {
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
+	async function open(path: string) {
+		wrapper?.unmount();
+		const router = createAppRouter(createMemoryHistory());
+		await router.push(path);
+		await router.isReady();
+		wrapper = mount(App, { global: { plugins: [createPinia(), router] } });
+		return wrapper;
+	}
+	let view = await open('/editor');
+	expect(view.get('[role="switch"]').attributes('aria-checked')).toBe('false');
+	expect(view.find('#editor-preview-panel').exists()).toBe(false);
+	expect(window.localStorage.getItem(previewOpenStorageKey)).toBeNull();
+	await view.get('[role="switch"]').trigger('click');
+	expect(window.localStorage.getItem(previewOpenStorageKey)).toBe('true');
+	view = await open('/editor?kind=template');
+	expect(view.get('[role="switch"]').attributes('aria-checked')).toBe('true');
+	expect(view.find('#editor-preview-panel').exists()).toBe(true);
+	await view.get('[role="switch"]').trigger('click');
+	expect(window.localStorage.getItem(previewOpenStorageKey)).toBe('false');
+	view = await open('/editor');
+	expect(view.get('[role="switch"]').attributes('aria-checked')).toBe('false');
+	expect(view.find('#editor-preview-panel').exists()).toBe(false);
+});
+
+test('blocked browser storage still allows toggling the preview without losing the draft', async () => {
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
+	for (const method of ['getItem', 'setItem'] as const) {
+		jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+			throw new DOMException('Storage blocked', 'SecurityError');
+		});
+	}
+	const pinia = createPinia();
+	const router = createAppRouter(createMemoryHistory());
+	await router.push('/editor');
+	await router.isReady();
+	wrapper = mount(App, { global: { plugins: [pinia, router] } });
+	const editor = wrapper.getComponent(RichTextEditor).vm;
+	const draft = useEditorDraftStore(pinia).drafts.article;
+	expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false');
+	await wrapper.get('[role="switch"]').trigger('click');
+	expect(wrapper.find('#editor-preview-panel').exists()).toBe(true);
+	await wrapper.get('[role="switch"]').trigger('click');
+	expect(wrapper.find('#editor-preview-panel').exists()).toBe(false);
+	expect(wrapper.getComponent(RichTextEditor).vm).toBe(editor);
+	expect(useEditorDraftStore(pinia).drafts.article).toBe(draft);
 });
