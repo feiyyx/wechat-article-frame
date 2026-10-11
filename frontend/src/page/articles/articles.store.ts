@@ -26,6 +26,7 @@ export function useArticlesPage() {
 		return route.query.deleted === 'true';
 	});
 	const draft = useEditorDraftStore();
+	draft.ensureWorkingDraft();
 	const preview = useArticleListPreview();
 	const data = ref<ArticleList>({ articles: [], issues: [] });
 	const loading = ref(false);
@@ -47,10 +48,7 @@ export function useArticlesPage() {
 	let openController: AbortController | undefined;
 	const busy = computed(() => {
 		return (
-			draft.article.saving ||
-			renaming.value ||
-			Boolean(opening.value) ||
-			Boolean(mutating.value)
+			draft.writing() || renaming.value || Boolean(opening.value) || Boolean(mutating.value)
 		);
 	});
 	async function refresh() {
@@ -141,6 +139,7 @@ export function useArticlesPage() {
 		const article = action.article;
 		// Returning to the same revision keeps the current unsaved draft.
 		if (
+			!draft.workingDraft.active &&
 			draft.article.document?.id === article.id &&
 			draft.article.document.revision === article.revision &&
 			draft.hasUnsavedArticle()
@@ -178,9 +177,10 @@ export function useArticlesPage() {
 		cancelRename();
 		const keepsDraft =
 			action.kind === 'open' &&
+			!draft.workingDraft.active &&
 			draft.article.document?.id === action.article.id &&
 			draft.article.document.revision === action.article.revision;
-		if (!keepsDraft && draft.hasUnsavedArticle()) {
+		if (!keepsDraft && draft.hasUnsavedEditing()) {
 			pendingAction.value = action;
 			return;
 		}

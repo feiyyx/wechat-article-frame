@@ -11,4 +11,10 @@ export default (app: Application) => {
 	app.router.post('/api/articles/:id/restore', app.controller.article.restore);
 	app.router.get('/api/articles/:id', app.controller.article.read);
 	app.router.put('/api/articles/:id', app.controller.article.update);
+	app.router.post('/api/drafts', app.controller.draft.create);
+	app.router.get('/api/drafts', app.controller.draft.list);
+	app.router.get('/api/drafts/:id', app.controller.draft.read);
+	app.router.put('/api/drafts/:id', app.controller.draft.update);
+	app.router.delete('/api/drafts/:id', app.controller.draft.delete);
+	app.router.post('/api/drafts/:id/restore', app.controller.draft.restore);
 };

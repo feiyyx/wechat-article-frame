@@ -4,7 +4,9 @@ import type {
 	ArticleInput,
 	ArticleMetadata,
 } from '../../../backend/app/lib/article-document';
+import type { DraftDocument, DraftInput } from '../../../backend/app/lib/draft-document';
 import { articleInput } from '../../../backend/app/lib/article-fields';
+import { draftInput } from '../../../backend/app/lib/draft-fields';
 import { articleStyleVersion } from '../../../backend/app/lib/article-style';
 import { cleanArticleHtml } from '../component/editor/sanitize-html';
 import { normalizeImportedHtml } from '../component/editor/normalize-html';
@@ -31,6 +33,27 @@ function canonical(input: ArticleInput): ArticleInput {
 	};
 }
 
+function workingState() {
+	return {
+		document: null as DraftDocument | null,
+		baseline: null as DraftInput | null,
+		active: false,
+		saving: false,
+		message: '',
+		failed: false,
+		conflicted: false,
+	};
+}
+function canonicalDraft(input: DraftInput): DraftInput {
+	const { sourceArticleId, sourceArticleRevision, ...editable } = input;
+	return {
+		...canonical({ ...editable, type: 'article' }),
+		type: 'article-draft',
+		sourceArticleId,
+		sourceArticleRevision,
+	};
+}
+
 export const useEditorDraftStore = defineStore('editor-drafts', {
 	state: () => {
 		return {
@@ -39,6 +62,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				template: '<h2>模板标题</h2><p>在这里准备可复用的文章结构。</p>',
 			},
 			titles: { article: '', template: '' },
+			workingDraft: workingState(),
 			article: {
 				document: null as ArticleDocument | null,
 				baseline: null as ArticleInput | null,
@@ -52,8 +76,101 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		};
 	},
 	actions: {
+		ensureWorkingDraft() {
+			this.workingDraft ??= workingState();
+		},
+		writing(): boolean {
+			return this.article.saving || Boolean(this.workingDraft?.saving);
+		},
+		articleSaveTarget(): Pick<ArticleDocument, 'id' | 'revision'> | null {
+			const working = this.workingDraft;
+			if (working?.active && working.document) {
+				const { sourceArticleId, sourceArticleRevision } = working.document;
+				return sourceArticleId !== null && sourceArticleRevision !== null
+					? { id: sourceArticleId, revision: sourceArticleRevision }
+					: null;
+			}
+			return this.article.document;
+		},
+		workingSnapshot(): DraftInput {
+			const previous = this.workingDraft.active ? this.workingDraft.document : null;
+			const source = previous
+				? { id: previous.sourceArticleId, revision: previous.sourceArticleRevision }
+				: this.article.document;
+			return {
+				...this.articleSnapshot(),
+				type: 'article-draft',
+				sourceArticleId: source?.id ?? null,
+				sourceArticleRevision: source?.revision ?? null,
+			};
+		},
+		workingDirty(): boolean {
+			return (
+				!this.workingDraft.active ||
+				!this.workingDraft.baseline ||
+				JSON.stringify(this.workingSnapshot()) !==
+				JSON.stringify(this.workingDraft.baseline)
+			);
+		},
+		hasUnsavedEditing(): boolean {
+			return this.workingDraft?.active && this.workingDraft.baseline
+				? this.workingDirty()
+				: this.hasUnsavedArticle();
+		},
+		resetWorkingDraft() {
+			const saving = Boolean(this.workingDraft?.saving);
+			this.workingDraft = { ...workingState(), saving };
+		},
+		openWorkingDraft(document: DraftDocument) {
+			this.article.generation++;
+			this.article.document = null;
+			this.article.baseline = null;
+			this.article.deleted = false;
+			this.article.failed = false;
+			this.article.message = '';
+			this.article.metadata = {
+				title: document.title,
+				summary: document.summary,
+				author: document.author,
+				previewDate: document.previewDate,
+			};
+			this.titles.article = document.name;
+			this.drafts.article = document.content;
+			this.workingDraft = {
+				...workingState(),
+				saving: Boolean(this.workingDraft?.saving),
+				document,
+				baseline: canonicalDraft(draftInput(document)),
+				active: true,
+			};
+		},
+		acceptWorkingSave(document: DraftDocument, sent: DraftInput, generation: number) {
+			if (this.article.generation !== generation) {
+				return false;
+			}
+			const unchanged = JSON.stringify(this.workingSnapshot()) === JSON.stringify(sent);
+			this.workingDraft.document = document;
+			this.workingDraft.baseline = canonicalDraft(draftInput(document));
+			this.workingDraft.active = true;
+			this.workingDraft.failed = false;
+			this.workingDraft.conflicted = false;
+			this.workingDraft.message = unchanged
+				? '草稿已保存到服务器，来源文章未被修改。'
+				: '已保存发起请求时的草稿，之后的修改仍未保存为草稿。';
+			if (unchanged) {
+				this.titles.article = document.name;
+				this.drafts.article = document.content;
+				this.article.metadata = {
+					title: document.title,
+					summary: document.summary,
+					author: document.author,
+					previewDate: document.previewDate,
+				};
+			}
+			return true;
+		},
 		markArticleDeleted(id: string) {
-			if (this.article.document?.id === id) {
+			if (this.articleSaveTarget()?.id === id) {
 				this.article.deleted = true;
 				this.article.failed = true;
 				this.article.message =
@@ -117,6 +234,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.message = '文章名称已更新，未保存的修改已保留。';
 		},
 		openArticle(document: ArticleDocument) {
+			this.resetWorkingDraft();
 			this.article.generation++;
 			this.article.document = document;
 			this.article.baseline = canonical(articleInput(document));
@@ -133,6 +251,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.deleted = false;
 		},
 		newArticle() {
+			this.resetWorkingDraft();
 			this.article.generation++;
 			this.article.document = null;
 			this.article.baseline = null;
@@ -170,6 +289,13 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.message = unchanged
 				? '文章已保存到本地服务器。'
 				: '已保存发起请求时的内容，之后的修改仍未保存。';
+			if (this.workingDraft?.active) {
+				this.workingDraft.active = false;
+				this.workingDraft.failed = false;
+				this.workingDraft.conflicted = false;
+				this.workingDraft.message =
+					'文章已保存，服务器草稿副本仍保留。再次保持为草稿将建立基于此文章的新工作副本。';
+			}
 			return true;
 		},
 	},

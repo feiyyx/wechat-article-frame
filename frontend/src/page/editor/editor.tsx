@@ -1,4 +1,9 @@
-import { defineComponent } from 'vue';
+import {
+	defineComponent,
+	nextTick,
+	ref,
+	watch,
+} from 'vue';
 import { RouterLink } from 'vue-router';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
@@ -11,6 +16,13 @@ export default defineComponent({
 	name: 'EditorPage',
 	setup() {
 		const page = useEditorPage();
+		const loadCancel = ref<HTMLButtonElement>();
+		watch(page.pendingLoad, async (pending) => {
+			if (pending) {
+				await nextTick();
+				loadCancel.value?.focus();
+			}
+		});
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
@@ -36,15 +48,23 @@ export default defineComponent({
 							{page.kind.value === 'article' && (
 								<>
 									<UiButton
-										disabled={page.draft.article.saving || page.loading.value}
+										disabled={
+											page.draft.writing() ||
+											page.loading.value ||
+											page.pendingLoad.value
+										}
 										onClick={page.newArticle}
 									>
 										新建文章
 									</UiButton>
-									{(page.draft.article.document || page.loadError.value) && (
+									{(page.draft.article.document ||
+										page.draft.workingDraft.document ||
+										page.loadError.value) && (
 										<UiButton
 											disabled={
-												page.draft.article.saving || page.loading.value
+												page.draft.writing() ||
+												page.loading.value ||
+												page.pendingLoad.value
 											}
 											onClick={page.reopen}
 										>
@@ -54,7 +74,8 @@ export default defineComponent({
 									<UiButton
 										data-action="save-copy"
 										disabled={
-											page.draft.article.saving ||
+											page.draft.writing() ||
+											page.pendingLoad.value ||
 											page.loading.value ||
 											(!!page.loadError.value &&
 												!page.draft.article.document &&
@@ -64,6 +85,19 @@ export default defineComponent({
 									>
 										另存为副本
 									</UiButton>
+									<UiButton
+										data-action="keep-draft"
+										loading={page.draft.workingDraft.saving}
+										disabled={
+											page.draft.writing() ||
+											page.loading.value ||
+											!!page.loadError.value ||
+											page.pendingLoad.value
+										}
+										onClick={page.keepDraft}
+									>
+										保持为草稿
+									</UiButton>
 								</>
 							)}
 							<UiButton
@@ -71,6 +105,8 @@ export default defineComponent({
 								loading={page.draft.article.saving && page.kind.value === 'article'}
 								disabled={
 									page.kind.value === 'template' ||
+									page.draft.writing() ||
+									page.pendingLoad.value ||
 									page.loading.value ||
 									!!page.loadError.value ||
 									page.draft.article.deleted
@@ -95,6 +131,36 @@ export default defineComponent({
 							);
 						})}
 					</nav>
+					{page.pendingLoad.value && (
+						<section
+							class="editor-load-confirm"
+							role="alertdialog"
+							aria-labelledby="editor-load-title"
+							aria-describedby="editor-load-description"
+						>
+							<h2 id="editor-load-title">替换当前编辑内容？</h2>
+							<p id="editor-load-description">
+								打开另一份文档会替换当前未保存修改。取消可继续保留当前内容。
+							</p>
+							<div class="editor-page-actions">
+								<button
+									ref={loadCancel}
+									type="button"
+									class="ui-button ui-button--secondary"
+									onClick={page.cancelLoad}
+								>
+									取消
+								</button>
+								<UiButton
+									data-action="confirm-load"
+									variant="primary"
+									onClick={page.confirmLoad}
+								>
+									读取并替换
+								</UiButton>
+							</div>
+						</section>
+					)}
 					<div
 						class={[
 							'editor-workspace',
@@ -110,7 +176,7 @@ export default defineComponent({
 												? '正在读取文章…'
 												: page.draft.article.deleted
 													? '这篇文章已删除。当前内容可另存为副本，也可在文章列表恢复后重新打开。'
-													: `${page.saveStatus.value}。保存后可通过当前链接恢复；未保存修改仍只在本会话中保留。`
+													: `${page.saveStatus.value}。文章和服务器草稿分别保存；未保存修改仍只在本会话中保留。`
 										}
 									/>
 									{page.draft.article.message && (
@@ -119,6 +185,55 @@ export default defineComponent({
 											message={page.draft.article.message}
 										/>
 									)}
+									<section
+										class="server-draft-status"
+										aria-label="服务器草稿保存状态"
+									>
+										<strong role="status" aria-live="polite">
+											{page.workingStatus.value}
+										</strong>
+										{page.draft.workingDraft.document && (
+											<p>
+												最近保存于{' '}
+												<time
+													datetime={
+														page.draft.workingDraft.document.updatedAt
+													}
+												>
+													{new Date(
+														page.draft.workingDraft.document.updatedAt,
+													).toLocaleString('zh-CN')}
+												</time>
+												<RouterLink
+													to={{
+														path: '/editor',
+														query: {
+															kind: 'article',
+															draftId:
+																page.draft.workingDraft.document.id,
+														},
+													}}
+												>
+													{page.draft.workingDraft.active
+														? '当前草稿链接'
+														: '查看保留的草稿'}
+												</RouterLink>
+											</p>
+										)}
+										{page.draft.workingDraft.message && (
+											<UiNotice
+												tone={
+													page.draft.workingDraft.failed
+														? 'error'
+														: 'success'
+												}
+												message={page.draft.workingDraft.message}
+											/>
+										)}
+										<small>
+											草稿独立保存在服务器，保持为草稿不会更新文章。
+										</small>
+									</section>
 								</>
 							) : (
 								<UiNotice message="模板标题与正文仍只在本次会话中保留，模板保存将在后续开放。" />
@@ -137,7 +252,11 @@ export default defineComponent({
 									type="text"
 									value={page.documentTitle.value}
 									maxlength="120"
-									disabled={page.loading.value || !!page.loadError.value}
+									disabled={
+										page.loading.value ||
+										!!page.loadError.value ||
+										page.pendingLoad.value
+									}
 									placeholder={
 										page.kind.value === 'template'
 											? '请输入模板名称'
@@ -154,7 +273,11 @@ export default defineComponent({
 								<details class="article-metadata">
 									<summary>预览信息（随文章保存）</summary>
 									<fieldset
-										disabled={page.loading.value || !!page.loadError.value}
+										disabled={
+											page.loading.value ||
+											!!page.loadError.value ||
+											page.pendingLoad.value
+										}
 									>
 										<label>
 											预览标题
@@ -197,7 +320,11 @@ export default defineComponent({
 								</details>
 							)}
 							<RichTextEditor
-								readonly={page.loading.value || !!page.loadError.value}
+								readonly={
+									page.loading.value ||
+									!!page.loadError.value ||
+									page.pendingLoad.value
+								}
 								modelValue={page.html.value}
 								onUpdate:modelValue={(html: string) => {
 									page.html.value = html;

@@ -8,17 +8,20 @@ import { useRoute, useRouter } from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
+import { readDraft, saveDraft } from '../../request/draft';
 
 export function useEditorPage() {
 	const route = useRoute();
 	const router = useRouter();
 	const draft = useEditorDraftStore();
+	draft.ensureWorkingDraft();
 	const previewSettings = usePreviewSettingsStore();
 	const previewOpen = computed(() => {
 		return previewSettings.editorPreviewOpen;
 	});
 	const loading = ref(false);
 	const loadError = ref('');
+	const pendingLoad = ref(false);
 	let loadEpoch = 0;
 	let loadController: AbortController | undefined;
 	let disposed = false;
@@ -69,20 +72,44 @@ export function useEditorPage() {
 						? '未保存'
 						: '已保存';
 	});
+	const workingStatus = computed(() => {
+		return draft.workingDraft.saving
+			? '草稿保存中'
+			: draft.workingDraft.failed
+				? '草稿保存失败'
+				: !draft.workingDraft.active
+						? draft.workingDraft.document
+							? '草稿副本仍保留'
+							: '草稿尚未保存'
+						: draft.workingDirty()
+							? '草稿有未保存修改'
+							: '草稿已保存到服务器';
+	});
 	async function load(force = false) {
 		loadController?.abort();
 		const epoch = ++loadEpoch;
 		loadError.value = '';
 		loading.value = false;
+		pendingLoad.value = false;
 		if (kind.value !== 'article') {
-			if (route.query.id) {
+			if (route.query.id !== undefined || route.query.draftId !== undefined) {
 				loadError.value = '模板读取尚未开放，请通过文章模式打开已保存文章。';
 			}
 			return;
 		}
 		const id = route.query.id;
-		if (id === undefined) {
-			if (draft.article.document) {
+		const draftId = route.query.draftId;
+		if (id !== undefined && draftId !== undefined) {
+			loadError.value = '文章 ID 和草稿 ID 不能同时指定，当前编辑内容已保留。';
+			return;
+		}
+		if (id === undefined && draftId === undefined) {
+			if (draft.workingDraft.active && draft.workingDraft.document) {
+				await router.replace({
+					path: '/editor',
+					query: { kind: 'article', draftId: draft.workingDraft.document.id },
+				});
+			} else if (draft.article.document) {
 				await router.replace({
 					path: '/editor',
 					query: { kind: 'article', id: draft.article.document.id },
@@ -90,24 +117,40 @@ export function useEditorPage() {
 			}
 			return;
 		}
-		if (typeof id !== 'string' || !id) {
-			loadError.value = '文章链接中的 ID 不正确，请检查链接；当前草稿已保留。';
+		const target = draftId ?? id;
+		if (typeof target !== 'string' || !target) {
+			loadError.value = '文档链接中的 ID 不正确，请检查链接；当前内容已保留。';
 			return;
 		}
-		if (!force && draft.article.document?.id === id) {
+		const same =
+			draftId !== undefined
+				? draft.workingDraft.active && draft.workingDraft.document?.id === target
+				: !draft.workingDraft.active && draft.article.document?.id === target;
+		if (!force && same) {
+			return;
+		}
+		if (!force && draft.hasUnsavedEditing()) {
+			pendingLoad.value = true;
 			return;
 		}
 		loading.value = true;
 		loadController = new AbortController();
 		try {
-			const document = await readArticle(id, loadController.signal);
-			if (!disposed && loadEpoch === epoch) {
-				draft.openArticle(document);
+			if (draftId !== undefined) {
+				const document = await readDraft(target, loadController.signal);
+				if (!disposed && loadEpoch === epoch) {
+					draft.openWorkingDraft(document);
+				}
+			} else {
+				const document = await readArticle(target, loadController.signal);
+				if (!disposed && loadEpoch === epoch) {
+					draft.openArticle(document);
+				}
 			}
 		} catch (error) {
 			if (!disposed && loadEpoch === epoch) {
 				if (error instanceof ArticleRequestError && error.code === 'ARTICLE_DELETED') {
-					draft.markArticleDeleted(id);
+					draft.markArticleDeleted(target);
 				}
 				loadError.value =
 					(error instanceof Error ? error.message : '文章无法打开。') +
@@ -121,7 +164,7 @@ export function useEditorPage() {
 	}
 	watch(
 		() => {
-			return [kind.value, route.query.id];
+			return [kind.value, route.query.id, route.query.draftId];
 		},
 		() => {
 			void load();
@@ -136,7 +179,8 @@ export function useEditorPage() {
 	async function persist(asCopy: boolean) {
 		if (
 			kind.value !== 'article' ||
-			draft.article.saving ||
+			draft.writing() ||
+			pendingLoad.value ||
 			loading.value ||
 			(!asCopy && (loadError.value || draft.article.deleted))
 		) {
@@ -146,8 +190,9 @@ export function useEditorPage() {
 		const sent = asCopy
 			? { ...original, name: (original.name || '未命名文章').slice(0, 117) + ' 副本' }
 			: original;
-		const document = asCopy ? null : draft.article.document;
-		const sourceId = draft.article.document?.id;
+		const source = draft.articleSaveTarget();
+		const document = asCopy ? null : source;
+		const sourceId = source?.id;
 		const generation = draft.article.generation;
 		const epoch = loadEpoch;
 		draft.article.saving = true;
@@ -191,12 +236,72 @@ export function useEditorPage() {
 	async function saveCopy() {
 		await persist(true);
 	}
+	async function keepDraft() {
+		if (
+			kind.value !== 'article' ||
+			draft.writing() ||
+			loading.value ||
+			loadError.value ||
+			pendingLoad.value
+		) {
+			return;
+		}
+		const sent = draft.workingSnapshot();
+		const previous = draft.workingDraft.active ? draft.workingDraft.document : null;
+		const generation = draft.article.generation;
+		const epoch = loadEpoch;
+		draft.workingDraft.saving = true;
+		draft.workingDraft.message = '';
+		try {
+			const saved = await saveDraft(sent, previous);
+			if (
+				draft.acceptWorkingSave(saved, sent, generation) &&
+				!disposed &&
+				loadEpoch === epoch &&
+				kind.value === 'article'
+			) {
+				await router.replace({
+					path: '/editor',
+					query: { kind: 'article', draftId: saved.id },
+				});
+			}
+		} catch (error) {
+			if (draft.article.generation === generation) {
+				draft.workingDraft.failed = true;
+				draft.workingDraft.conflicted =
+					error instanceof ArticleRequestError &&
+					['DRAFT_CONFLICT', 'DRAFT_DELETED', 'DRAFT_SOURCE_CHANGED'].includes(
+						error.code,
+					);
+				draft.workingDraft.message =
+					error instanceof Error ? error.message : '草稿保存失败，当前内容已保留。';
+			}
+		} finally {
+			draft.workingDraft.saving = false;
+		}
+	}
+	async function cancelLoad() {
+		pendingLoad.value = false;
+		const working = draft.workingDraft;
+		const query =
+			working.active && working.document
+				? { kind: 'article', draftId: working.document.id }
+				: draft.article.document
+					? { kind: 'article', id: draft.article.document.id }
+					: { kind: 'article' };
+		await router.replace({ path: '/editor', query });
+	}
+	async function confirmLoad() {
+		if (!draft.writing()) {
+			await load(true);
+		}
+	}
 	async function newArticle() {
-		if (draft.article.saving || loading.value) {
+		if (draft.writing() || loading.value || pendingLoad.value) {
 			return;
 		}
 		if (
-			dirty.value &&
+			draft.hasUnsavedEditing() &&
 			!window.confirm('当前文章有未保存内容，新建文章将替换当前草稿。是否继续？')
 		) {
 			return;
@@ -207,7 +312,7 @@ export function useEditorPage() {
 	async function reopen() {
 		if (
 			!loadError.value &&
-			dirty.value &&
+			draft.hasUnsavedEditing() &&
 			!window.confirm('重新打开会替换当前未保存修改。是否读取最近保存的版本？')
 		) {
 			return;
@@ -241,6 +346,11 @@ export function useEditorPage() {
 		saveStatus,
 		save,
 		saveCopy,
+		keepDraft,
+		workingStatus,
+		pendingLoad,
+		cancelLoad,
+		confirmLoad,
 		newArticle,
 		reopen,
 		updateMetadata,

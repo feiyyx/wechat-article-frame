@@ -77,6 +77,34 @@
 .editor-column {
 	min-width: 0;
 }
+.server-draft-status,
+.editor-load-confirm {
+	margin: 16px 0;
+	padding: 18px 20px;
+	border: 1px solid #dce6dd;
+	border-radius: 12px;
+	background: #f4f8f4;
+	font-size: 13px;
+	line-height: 1.8;
+	strong {
+		color: #176b50;
+	}
+	p {
+		margin: 8px 0;
+	}
+	small {
+		color: #68776d;
+	}
+	a {
+		display: inline-block;
+		margin-left: 14px;
+		color: #176b50;
+	}
+	h2 {
+		margin: 0 0 8px;
+		font-size: 16px;
+	}
+}
 .article-metadata {
 	margin: 16px 0;
 	padding: 14px;

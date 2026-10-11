@@ -112,7 +112,8 @@ test('drafts replace the preview tab and the home entry opens an honest pending 
 	expect(router.currentRoute.value.path).toBe('/drafts');
 	expect(app.get('h1').text()).toBe('草稿列表');
 	expect(document.title).toBe('草稿列表 · 文章工作台');
-	expect(app.get('[data-state="pending"]').text()).toContain('草稿保存与继续编辑功能即将开放');
+	expect(app.get('[data-state="pending"]').text()).toContain('草稿列表即将开放');
+	expect(app.get('[data-state="pending"]').text()).toContain('保持为草稿');
 	expect(app.get('.workspace-page-heading button').attributes('disabled')).toBeDefined();
 	await router.push('/preview');
 	await flushPromises();
