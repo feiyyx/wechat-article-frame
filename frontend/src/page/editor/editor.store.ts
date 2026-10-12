@@ -87,17 +87,21 @@ export function useEditorPage() {
 						: '已保存';
 	});
 	const workingStatus = computed(() => {
-		return draft.workingDraft.saving
-			? '草稿保存中'
-			: draft.workingDraft.failed
-				? '草稿保存失败'
-				: !draft.workingDraft.active
-						? draft.workingDraft.document
-							? '草稿副本仍保留'
-							: ''
-						: draft.workingDirty()
-							? '草稿有未保存修改'
-							: '草稿已保存到服务器';
+		return draft.workingDraft.deleted
+			? draft.workingDraft.restored
+				? '草稿已恢复，待重新打开'
+				: '草稿已删除'
+			: draft.workingDraft.saving
+				? '草稿保存中'
+				: draft.workingDraft.failed
+					? '草稿保存失败'
+					: !draft.workingDraft.active
+							? draft.workingDraft.document
+								? '草稿副本仍保留'
+								: ''
+							: draft.workingDirty()
+								? '草稿有未保存修改'
+								: '草稿已保存到服务器';
 	});
 	async function load(force = false) {
 		pendingDraft.value = null;
@@ -200,7 +204,10 @@ export function useEditorPage() {
 			pendingLoad.value ||
 			pendingDraft.value ||
 			loading.value ||
-			(!asCopy && (loadError.value || draft.article.deleted))
+			(!asCopy &&
+				(loadError.value ||
+					draft.article.deleted ||
+					(draft.workingDraft.active && draft.workingDraft.deleted)))
 		) {
 			return;
 		}
@@ -261,6 +268,7 @@ export function useEditorPage() {
 			loading.value ||
 			loadError.value ||
 			pendingLoad.value ||
+			(draft.workingDraft.active && draft.workingDraft.deleted) ||
 			pendingDraft.value
 		) {
 			return;
@@ -286,7 +294,7 @@ export function useEditorPage() {
 						'部分草稿无法读取，不能确认覆盖目标。请检查草稿列表后重试，当前内容已保留。',
 					);
 				}
-				const retained = draft.workingDraft.document;
+				const retained = draft.workingDraft.deleted ? null : draft.workingDraft.document;
 				const target =
 					state.drafts[0] ?? (retained?.sourceArticleId === null ? retained : null);
 				if (target) {
@@ -319,6 +327,14 @@ export function useEditorPage() {
 	}
 	function draftFailure(error: unknown, generation: number) {
 		if (draft.article.generation === generation) {
+			if (
+				error instanceof ArticleRequestError &&
+				error.code === 'DRAFT_DELETED' &&
+				draft.workingDraft.document
+			) {
+				draft.markWorkingDraftDeleted(draft.workingDraft.document.id);
+				return;
+			}
 			draft.workingDraft.failed = true;
 			draft.workingDraft.conflicted =
 				error instanceof ArticleRequestError &&
@@ -327,7 +343,12 @@ export function useEditorPage() {
 					'DRAFT_DELETED',
 					'DRAFT_SOURCE_CHANGED',
 					'DRAFT_EXISTS',
+					'DRAFT_RETAINED',
+					'DRAFT_NOT_FOUND',
 				].includes(error.code);
+			if (draft.workingDraft.conflicted) {
+				draft.workingDraft.paused = true;
+			}
 			draft.workingDraft.message =
 				error instanceof Error ? error.message : '草稿保存失败，当前内容已保留。';
 		}

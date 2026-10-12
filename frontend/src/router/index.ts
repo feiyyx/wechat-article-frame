@@ -8,10 +8,13 @@ import EditorCompatibilityPage from '../page/editor-compat/editor-compat';
 import PreviewPage from '../page/preview/preview';
 import ArticlesPage from '../page/articles/articles';
 
-const pages: Record<string, typeof HomePage> = {
+const pages: Record<string, typeof HomePage | (() => Promise<{ default: typeof HomePage }>)> = {
 	home: HomePage,
 	editor: EditorPage,
 	articles: ArticlesPage,
+	drafts: () => {
+		return import('../page/drafts/drafts');
+	},
 };
 
 export function createAppRouter(history: RouterHistory = createWebHistory('/')) {

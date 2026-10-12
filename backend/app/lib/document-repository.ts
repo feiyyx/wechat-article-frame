@@ -384,10 +384,13 @@ export class DocumentRepository<Document extends StoredDocument, Input, Item ext
 		value: string,
 		input: Partial<Input>,
 		revision: number,
-		prepare?: (input: Partial<Input>, previous: Document) => Partial<Input>,
+		prepare?: (
+			input: Partial<Input>,
+			previous: Document,
+		) => Partial<Input> | Promise<Partial<Input>>,
 	): Promise<Document> {
 		return this.withDocument(value, revision, async (previous) => {
-			const prepared = prepare ? prepare(input, previous) : input;
+			const prepared = prepare ? await prepare(input, previous) : input;
 			const document = this.contract.schema.parse({
 				...previous,
 				...prepared,

@@ -26,7 +26,27 @@ jest.mock('../src/component/editor/rich-text-editor', () => {
 
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
-	fetchMock.mockResolvedValue(healthyResponse());
+	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
+	});
+	fetchMock.mockImplementation(async (url) => {
+		if (String(url).startsWith('/api/drafts')) {
+			return {
+				ok: true,
+				json: async () => {
+					return { success: true, data: { drafts: [], issues: [] } };
+				},
+			};
+		}
+		if (String(url).startsWith('/api/articles')) {
+			return {
+				ok: true,
+				json: async () => {
+					return { success: true, data: { articles: [], issues: [] } };
+				},
+			};
+		}
+		return healthyResponse();
+	});
 });
 afterEach(async () => {
 	wrapper?.unmount();
@@ -98,7 +118,7 @@ test('unknown route has no active menu and can return home', async () => {
 	expect(app.get('h1').text()).toBe('我的创作空间');
 });
 
-test('drafts replace the preview tab and the home entry opens an honest pending page', async () => {
+test('drafts replace the preview tab and the home entry opens the server draft list', async () => {
 	const { app, router } = await openApp();
 	expect(app.find('[data-nav="preview"]').exists()).toBe(false);
 	expect(app.get('[data-nav="drafts"]').attributes('href')).toBe('/drafts');
@@ -112,9 +132,9 @@ test('drafts replace the preview tab and the home entry opens an honest pending 
 	expect(router.currentRoute.value.path).toBe('/drafts');
 	expect(app.get('h1').text()).toBe('草稿列表');
 	expect(document.title).toBe('草稿列表 · 文章工作台');
-	expect(app.get('[data-state="pending"]').text()).toContain('草稿列表即将开放');
-	expect(app.get('[data-state="pending"]').text()).toContain('保持为草稿');
-	expect(app.get('.workspace-page-heading button').attributes('disabled')).toBeDefined();
+	expect(app.get('[data-state="empty"]').text()).toContain('还没有服务器草稿');
+	expect(app.get('[data-state="empty"]').text()).toContain('保持为草稿');
+	expect(app.get('[data-action="new-article"]').attributes('disabled')).toBeUndefined();
 	await router.push('/preview');
 	await flushPromises();
 	expect(app.get('h1').text()).toBe('文章预览');

@@ -4,7 +4,12 @@ import type {
 	ArticleInput,
 	ArticleMetadata,
 } from '../../../backend/app/lib/article-document';
-import type { DraftDocument, DraftInput, DraftList } from '../../../backend/app/lib/draft-document';
+import type {
+	DraftDocument,
+	DraftInput,
+	DraftList,
+	DraftMetadata,
+} from '../../../backend/app/lib/draft-document';
 import type { ArticleRead } from '../../../backend/app/lib/article-read';
 import { articleInput } from '../../../backend/app/lib/article-fields';
 import { draftInput } from '../../../backend/app/lib/draft-fields';
@@ -40,6 +45,10 @@ function workingState() {
 		baseline: null as DraftInput | null,
 		active: false,
 		saving: false,
+		deleting: false,
+		deleted: false,
+		restored: false,
+		paused: false,
 		message: '',
 		failed: false,
 		conflicted: false,
@@ -80,9 +89,61 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 	actions: {
 		ensureWorkingDraft() {
 			this.workingDraft ??= workingState();
+			this.workingDraft.deleting ??= false;
+			this.workingDraft.deleted ??= false;
+			this.workingDraft.restored ??= false;
+			this.workingDraft.paused ??= false;
 		},
 		writing(): boolean {
-			return this.article.saving || Boolean(this.workingDraft?.saving);
+			return (
+				this.article.saving ||
+				Boolean(this.workingDraft?.saving || this.workingDraft?.deleting)
+			);
+		},
+		pauseWorkingDraft(id: string) {
+			if (this.workingDraft.document?.id !== id) {
+				return null;
+			}
+			const token = {
+				id,
+				generation: this.article.generation,
+				paused: this.workingDraft.paused,
+			};
+			this.workingDraft.paused = true;
+			return token;
+		},
+		resumeWorkingDraft(token: { id: string; generation: number; paused: boolean } | null) {
+			if (
+				token &&
+				this.article.generation === token.generation &&
+				this.workingDraft.document?.id === token.id &&
+				!this.workingDraft.deleted &&
+				!this.workingDraft.conflicted
+			) {
+				this.workingDraft.paused = token.paused;
+			}
+		},
+		markWorkingDraftDeleted(id: string, metadata?: DraftMetadata) {
+			if (
+				this.workingDraft.document?.id === id &&
+				(!metadata || this.workingDraft.document.revision <= metadata.revision)
+			) {
+				this.workingDraft.deleted = true;
+				this.workingDraft.restored = false;
+				this.workingDraft.paused = true;
+				this.workingDraft.conflicted = true;
+				this.workingDraft.failed = false;
+				this.workingDraft.message = this.workingDraft.active
+					? '这份草稿已删除。当前内容仍保留，可另存为文章，或在草稿列表恢复后重新打开。'
+					: '这份服务器草稿已删除，文章仍保留。可继续编辑文章，或重新保持为草稿。';
+			}
+		},
+		markWorkingDraftRestored(metadata: DraftMetadata) {
+			if (this.workingDraft.document?.id === metadata.id && this.workingDraft.deleted) {
+				this.workingDraft.restored = true;
+				this.workingDraft.message =
+					'这份草稿已恢复。当前修改仍保留，请重新打开读取最新修订后继续保存，或另存为文章。';
+			}
 		},
 		articleSaveTarget(): Pick<ArticleDocument, 'id' | 'revision'> | null {
 			const working = this.workingDraft;
@@ -121,7 +182,8 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		resetWorkingDraft() {
 			const saving = Boolean(this.workingDraft?.saving);
-			this.workingDraft = { ...workingState(), saving };
+			const deleting = Boolean(this.workingDraft?.deleting);
+			this.workingDraft = { ...workingState(), saving, deleting };
 		},
 		openWorkingDraft(document: DraftDocument) {
 			this.article.generation++;
@@ -142,13 +204,17 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft = {
 				...workingState(),
 				saving: Boolean(this.workingDraft?.saving),
+				deleting: Boolean(this.workingDraft?.deleting),
 				document,
 				baseline: canonicalDraft(draftInput(document)),
 				active: true,
 			};
 		},
 		acceptWorkingSave(document: DraftDocument, sent: DraftInput, generation: number) {
-			if (this.article.generation !== generation) {
+			if (
+				this.article.generation !== generation ||
+				(this.workingDraft.active && this.workingDraft.deleted)
+			) {
 				return false;
 			}
 			const unchanged =
@@ -163,6 +229,9 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft.active = true;
 			this.workingDraft.failed = false;
 			this.workingDraft.conflicted = false;
+			this.workingDraft.deleted = false;
+			this.workingDraft.restored = false;
+			this.workingDraft.paused = false;
 			this.workingDraft.message = unchanged
 				? '草稿已保存到服务器，来源文章未被修改。'
 				: '已保存发起请求时的草稿，之后的修改仍未保存为草稿。';
@@ -279,6 +348,17 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.drafts.article = '<p></p>';
 			this.titles.article = '';
 		},
+		newArticleFromDraft(document: DraftDocument) {
+			this.newArticle();
+			this.titles.article = (document.name || '未命名文章').slice(0, 117) + ' 副本';
+			this.drafts.article = document.content;
+			this.article.metadata = {
+				title: document.title,
+				summary: document.summary,
+				author: document.author,
+				previewDate: document.previewDate,
+			};
+		},
 		acceptSave(
 			document: ArticleDocument,
 			sent: ArticleInput,
@@ -307,7 +387,9 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.message = unchanged
 				? '文章已保存到本地服务器。'
 				: '已保存发起请求时的内容，之后的修改仍未保存。';
-			if (this.workingDraft?.active) {
+			if (this.workingDraft?.deleted) {
+				this.resetWorkingDraft();
+			} else if (this.workingDraft?.active) {
 				this.workingDraft.active = false;
 				this.workingDraft.failed = false;
 				this.workingDraft.conflicted = false;

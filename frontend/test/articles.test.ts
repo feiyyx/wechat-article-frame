@@ -579,7 +579,11 @@ test.each(['close', 'leave'])('a late preview response stays ignored after %s', 
 	const { view, router, draft } = await open();
 	let finish: ((result: ReturnType<typeof response>) => void) | undefined;
 	let signal: AbortSignal | undefined;
+	const api = fetchMock.getMockImplementation()!;
 	fetchMock.mockImplementation((_url, options) => {
+		if (_url !== `/api/articles/${firstId}`) {
+			return api(_url, options);
+		}
 		signal = options?.signal as AbortSignal;
 		return new Promise((resolve) => {
 			finish = resolve;

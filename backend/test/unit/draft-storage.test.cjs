@@ -64,6 +64,46 @@ describe('independent working draft storage', () => {
 		assert.equal('content' in result.drafts[0], false);
 		assert.equal('resources' in result.drafts[0], false);
 	});
+	it('protects retained copies while healthy current drafts remain writable beside unrelated damaged files', async () => {
+		const sourceId = randomUUID();
+		const current = await repository.create(
+			document({ sourceArticleId: sourceId, sourceArticleRevision: 1 }),
+		);
+		const retained = document({
+			sourceArticleId: sourceId,
+			sourceArticleRevision: 1,
+			createdAt: '2026-10-10T01:00:00.000Z',
+			updatedAt: '2026-10-10T01:00:00.000Z',
+		});
+		await files.mkdir(join(directory, 'drafts', retained.id));
+		const path = join(directory, 'drafts', retained.id, 'draft.json');
+		const bytes = JSON.stringify(retained);
+		await files.writeFile(path, bytes);
+		await assert.rejects(
+			repository.update(
+				retained.id,
+				{ ...draftInput(retained), content: '<p>不能覆盖保留副本</p>' },
+				1,
+			),
+			{ code: 'DRAFT_RETAINED' },
+		);
+		assert.equal(await files.readFile(path, 'utf8'), bytes);
+		const broken = await repository.create(document());
+		const brokenPath = join(directory, 'drafts', broken.id, 'draft.json');
+		await files.writeFile(brokenPath, '{broken');
+		const saved = await repository.update(
+			current.id,
+			{ ...draftInput(current), content: '<p>健康草稿仍可继续</p>' },
+			1,
+		);
+		assert.equal(saved.revision, 2);
+		assert.equal(await files.readFile(brokenPath, 'utf8'), '{broken');
+		await repository.setDeleted(retained.id, 1, true);
+		await assert.rejects(repository.update(retained.id, draftInput(retained), 2), {
+			code: 'DRAFT_DELETED',
+			status: 410,
+		});
+	});
 	it('keeps article and draft namespaces distinct even when their UUIDs are equal', async () => {
 		const draft = document();
 		const { sourceArticleId, sourceArticleRevision, ...fields } = draft;

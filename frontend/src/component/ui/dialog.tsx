@@ -4,21 +4,39 @@ import {
 	onMounted,
 	onBeforeUnmount,
 	useId,
+	watch,
+	nextTick,
 } from 'vue';
 
 export default defineComponent({
 	name: 'UiDialog',
-	props: { title: { type: String, required: true } },
+	props: { title: { type: String, required: true }, busy: { type: Boolean, default: false } },
 	emits: ['close'],
 	setup(props, { slots, emit }) {
 		const id = useId();
 		const panel = ref<HTMLElement>();
 		const previous = document.activeElement;
 		const oldOverflow = document.body.style.overflow;
+		function focus() {
+			if (props.busy) {
+				panel.value?.focus();
+			} else {
+				panel.value?.querySelector<HTMLButtonElement>('[data-dialog-cancel]')?.focus();
+			}
+		}
 		onMounted(() => {
 			document.body.style.overflow = 'hidden';
-			panel.value?.querySelector<HTMLButtonElement>('[data-dialog-cancel]')?.focus();
+			focus();
 		});
+		watch(
+			() => {
+				return props.busy;
+			},
+			async () => {
+				await nextTick();
+				focus();
+			},
+		);
 		onBeforeUnmount(() => {
 			document.body.style.overflow = oldOverflow;
 			if (previous instanceof HTMLElement && previous.isConnected) {
@@ -28,7 +46,9 @@ export default defineComponent({
 		function keydown(event: KeyboardEvent) {
 			if (event.key === 'Escape') {
 				event.preventDefault();
-				emit('close');
+				if (!props.busy) {
+					emit('close');
+				}
 			}
 			if (event.key === 'Tab') {
 				const controls = Array.from(
@@ -38,7 +58,10 @@ export default defineComponent({
 				);
 				const first = controls[0];
 				const last = controls.at(-1);
-				if (event.shiftKey && document.activeElement === first) {
+				if (!controls.length) {
+					event.preventDefault();
+					panel.value?.focus();
+				} else if (event.shiftKey && document.activeElement === first) {
 					event.preventDefault();
 					last?.focus();
 				} else if (!event.shiftKey && document.activeElement === last) {
@@ -52,8 +75,10 @@ export default defineComponent({
 				<div class="ui-dialog-backdrop" onKeydown={keydown}>
 					<section
 						ref={panel}
+						tabindex={-1}
 						role="dialog"
 						aria-modal="true"
+						aria-busy={props.busy}
 						aria-labelledby={`${id}-title`}
 						aria-describedby={`${id}-description`}
 						class="ui-dialog"
@@ -64,6 +89,7 @@ export default defineComponent({
 								type="button"
 								class="ui-dialog-close"
 								aria-label="关闭对话框"
+								disabled={props.busy}
 								onClick={() => {
 									emit('close');
 								}}

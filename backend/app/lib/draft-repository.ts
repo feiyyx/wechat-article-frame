@@ -117,18 +117,36 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 		revision: number,
 		normalize?: (content: string) => string,
 	) {
-		return this.patch(value, input, revision, (_fields, previous) => {
-			if (
-				input.sourceArticleId !== previous.sourceArticleId ||
-				input.sourceArticleRevision !== previous.sourceArticleRevision
-			) {
-				throw new ApiError(
-					409,
-					'DRAFT_SOURCE_CHANGED',
-					'这份草稿的来源修订不能直接更换，请重新打开来源文章并确认覆盖，或另存为文章。',
-				);
-			}
-			return { ...input, content: normalize ? normalize(input.content) : input.content };
+		const write = () => {
+			return this.patch(value, input, revision, async (_fields, previous) => {
+				if (
+					input.sourceArticleId !== previous.sourceArticleId ||
+					input.sourceArticleRevision !== previous.sourceArticleRevision
+				) {
+					throw new ApiError(
+						409,
+						'DRAFT_SOURCE_CHANGED',
+						'这份草稿的来源修订不能直接更换，请重新打开来源文章并确认覆盖，或另存为文章。',
+					);
+				}
+				if (input.sourceArticleId !== null) {
+					const state = await this.forArticle(input.sourceArticleId);
+					if (state.drafts[0] && state.drafts[0].id !== value) {
+						throw new ApiError(
+							409,
+							'DRAFT_RETAINED',
+							'这份草稿是保留副本，请只读查看或另存为文章，原副本不会被覆盖。',
+						);
+					}
+				}
+				return { ...input, content: normalize ? normalize(input.content) : input.content };
+			});
+		};
+		if (input.sourceArticleId === null) {
+			return write();
+		}
+		return this.association(input.sourceArticleId, async () => {
+			return write();
 		});
 	}
 }

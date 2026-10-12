@@ -258,6 +258,13 @@ describe('server working draft API', () => {
 		assert.equal(state.drafts[0].id, draft.id);
 		assert.equal(state.drafts.length, 2);
 		await write('put', `/api/drafts/${legacy.id}/overwrite`, { ...body, revision: 1 }, 409);
+		const protectedCopy = await write(
+			'put',
+			`/api/drafts/${legacy.id}`,
+			{ ...draftInput(legacy), content: '<p>不得覆盖副本</p>', revision: 1 },
+			409,
+		);
+		assert.equal(protectedCopy.body.error.code, 'DRAFT_RETAINED');
 		assert.equal(await files.readFile(legacyPath, 'utf8'), bytes);
 	});
 	it('keeps the source revision fixed and protects changed, deleted and missing articles when saving draft content back', async () => {

@@ -11,6 +11,42 @@ import {
 	writeDocument,
 } from './document';
 
+export async function listDrafts(signal?: AbortSignal, deleted = false): Promise<DraftList> {
+	const { draftListSchema } = await import('../../../backend/app/lib/draft-document');
+	const result = await requestDocument(
+		async (signal) => {
+			return readResponse(
+				await fetch(deleted ? '/api/drafts?deleted=true' : '/api/drafts', {
+					signal,
+					cache: 'no-store',
+					credentials: 'same-origin',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		draftListSchema,
+		signal,
+		'草稿',
+	);
+	const ids = new Set(
+		result.drafts.map((draft) => {
+			return draft.id;
+		}),
+	);
+	if (
+		ids.size !== result.drafts.length ||
+		result.drafts.some((draft) => {
+			return Boolean(draft.deletedAt) !== deleted;
+		})
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'草稿列表范围或记录不一致，请重新读取核对。',
+		);
+	}
+	return result;
+}
+
 export async function readArticleDrafts(id: string, signal?: AbortSignal): Promise<DraftList> {
 	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
 	const { draftListSchema } = await import('../../../backend/app/lib/draft-document');

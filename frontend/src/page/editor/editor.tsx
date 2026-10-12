@@ -148,7 +148,9 @@ export default defineComponent({
 											page.draft.writing() ||
 											page.loading.value ||
 											!!page.loadError.value ||
-											page.pendingLoad.value
+											(page.draft.workingDraft.active &&
+												page.draft.workingDraft.deleted) ||
+												page.pendingLoad.value
 										}
 										onClick={page.keepDraft}
 									>
@@ -165,7 +167,9 @@ export default defineComponent({
 									page.pendingLoad.value ||
 									page.loading.value ||
 									!!page.loadError.value ||
-									page.draft.article.deleted
+									page.draft.article.deleted ||
+									(page.draft.workingDraft.active &&
+										page.draft.workingDraft.deleted)
 								}
 								onClick={page.save}
 							>
@@ -296,7 +300,8 @@ export default defineComponent({
 													</RouterLink>
 												</p>
 											)}
-											{page.draft.workingDraft.failed &&
+											{(page.draft.workingDraft.failed ||
+												page.draft.workingDraft.deleted) &&
 												page.draft.workingDraft.message && (
 												<UiNotice
 													tone={

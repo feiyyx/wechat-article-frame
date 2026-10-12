@@ -1,0 +1,16 @@
+.draft-source,
+.draft-retained-note {
+	margin: 10px 0 0;
+	color: #68776d;
+	font-size: 12px;
+	line-height: 1.8;
+	overflow-wrap: anywhere;
+}
+.draft-retained-badge {
+	background: #f2eee0;
+	color: #7b7050;
+}
+.drafts-page .ui-dialog-close:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
