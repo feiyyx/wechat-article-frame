@@ -31,6 +31,9 @@ export class ArticleRepository extends DocumentRepository<
 		const result = await this.scan(deleted);
 		return { articles: result.documents, issues: result.issues };
 	}
+	async atRevision<T>(id: string, revision: number, operation: () => Promise<T>) {
+		return this.withDocument(id, revision, operation);
+	}
 	async update(
 		value: string,
 		input: ArticleInput,

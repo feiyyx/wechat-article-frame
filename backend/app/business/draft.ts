@@ -24,6 +24,12 @@ export default class DraftBusiness extends Service {
 	async list(deleted = false) {
 		return this.service.draft.list(deleted);
 	}
+	async forArticle(id: string) {
+		return this.service.draft.forArticle(id);
+	}
+	async overwrite(id: string, input: DraftInput, revision: number) {
+		return this.service.draft.overwrite(id, input, revision, persistentArticleContent);
+	}
 	async update(id: string, input: DraftInput, revision: number) {
 		return this.service.draft.update(id, input, revision, persistentArticleContent);
 	}

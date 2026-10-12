@@ -8,7 +8,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
-import { readDraft, saveDraft } from '../../request/draft';
+import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
+import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draft-document';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -22,6 +23,19 @@ export function useEditorPage() {
 	const loading = ref(false);
 	const loadError = ref('');
 	const pendingLoad = ref(false);
+	const pendingDraft = ref<{
+		target: DraftMetadata;
+		sent: DraftInput;
+		generation: number;
+		epoch: number;
+		overwrite: boolean;
+	} | null>(null);
+	const draftSuccess = ref('');
+	let successTimer: ReturnType<typeof setTimeout> | undefined;
+	function dismissDraftSuccess() {
+		clearTimeout(successTimer);
+		draftSuccess.value = '';
+	}
 	let loadEpoch = 0;
 	let loadController: AbortController | undefined;
 	let disposed = false;
@@ -80,12 +94,14 @@ export function useEditorPage() {
 				: !draft.workingDraft.active
 						? draft.workingDraft.document
 							? '草稿副本仍保留'
-							: '草稿尚未保存'
+							: ''
 						: draft.workingDirty()
 							? '草稿有未保存修改'
 							: '草稿已保存到服务器';
 	});
 	async function load(force = false) {
+		pendingDraft.value = null;
+		dismissDraftSuccess();
 		loadController?.abort();
 		const epoch = ++loadEpoch;
 		loadError.value = '';
@@ -175,12 +191,14 @@ export function useEditorPage() {
 		disposed = true;
 		loadController?.abort();
 		loadEpoch++;
+		dismissDraftSuccess();
 	});
 	async function persist(asCopy: boolean) {
 		if (
 			kind.value !== 'article' ||
 			draft.writing() ||
 			pendingLoad.value ||
+			pendingDraft.value ||
 			loading.value ||
 			(!asCopy && (loadError.value || draft.article.deleted))
 		) {
@@ -242,18 +260,87 @@ export function useEditorPage() {
 			draft.writing() ||
 			loading.value ||
 			loadError.value ||
-			pendingLoad.value
+			pendingLoad.value ||
+			pendingDraft.value
 		) {
 			return;
 		}
 		const sent = draft.workingSnapshot();
-		const previous = draft.workingDraft.active ? draft.workingDraft.document : null;
 		const generation = draft.article.generation;
 		const epoch = loadEpoch;
 		draft.workingDraft.saving = true;
 		draft.workingDraft.message = '';
+		dismissDraftSuccess();
 		try {
-			const saved = await saveDraft(sent, previous);
+			let previous = draft.workingDraft.active ? draft.workingDraft.document : null;
+			const source = !draft.workingDraft.active ? draft.article.document : null;
+			if (source) {
+				const state = await readArticleDrafts(source.id);
+				if (disposed || draft.article.generation !== generation || loadEpoch !== epoch) {
+					return;
+				}
+				draft.article.draftState = state;
+				if (state.issues.length) {
+					throw new ArticleRequestError(
+						'DRAFT_STATE_UNAVAILABLE',
+						'部分草稿无法读取，不能确认覆盖目标。请检查草稿列表后重试，当前内容已保留。',
+					);
+				}
+				const retained = draft.workingDraft.document;
+				const target =
+					state.drafts[0] ?? (retained?.sourceArticleId === null ? retained : null);
+				if (target) {
+					pendingDraft.value = {
+						target,
+						sent,
+						generation,
+						epoch,
+						overwrite: true,
+					};
+					return;
+				}
+				previous = null;
+			} else if (previous) {
+				pendingDraft.value = {
+					target: previous,
+					sent,
+					generation,
+					epoch,
+					overwrite: false,
+				};
+				return;
+			}
+			await writeDraft(sent, previous, generation, epoch);
+		} catch (error) {
+			draftFailure(error, generation);
+		} finally {
+			draft.workingDraft.saving = false;
+		}
+	}
+	function draftFailure(error: unknown, generation: number) {
+		if (draft.article.generation === generation) {
+			draft.workingDraft.failed = true;
+			draft.workingDraft.conflicted =
+				error instanceof ArticleRequestError &&
+				[
+					'DRAFT_CONFLICT',
+					'DRAFT_DELETED',
+					'DRAFT_SOURCE_CHANGED',
+					'DRAFT_EXISTS',
+				].includes(error.code);
+			draft.workingDraft.message =
+				error instanceof Error ? error.message : '草稿保存失败，当前内容已保留。';
+		}
+	}
+	async function writeDraft(
+		sent: DraftInput,
+		previous: DraftMetadata | null,
+		generation: number,
+		epoch: number,
+		overwrite = false,
+	) {
+		try {
+			const saved = await saveDraft(sent, previous, overwrite);
 			if (
 				draft.acceptWorkingSave(saved, sent, generation) &&
 				!disposed &&
@@ -264,18 +351,40 @@ export function useEditorPage() {
 					path: '/editor',
 					query: { kind: 'article', draftId: saved.id },
 				});
+				draftSuccess.value = draft.workingDraft.message;
+				draft.workingDraft.message = '';
+				successTimer = setTimeout(dismissDraftSuccess, 3000);
 			}
 		} catch (error) {
-			if (draft.article.generation === generation) {
-				draft.workingDraft.failed = true;
-				draft.workingDraft.conflicted =
-					error instanceof ArticleRequestError &&
-					['DRAFT_CONFLICT', 'DRAFT_DELETED', 'DRAFT_SOURCE_CHANGED'].includes(
-						error.code,
-					);
-				draft.workingDraft.message =
-					error instanceof Error ? error.message : '草稿保存失败，当前内容已保留。';
-			}
+			draftFailure(error, generation);
+		}
+	}
+	function cancelDraft() {
+		pendingDraft.value = null;
+	}
+	async function confirmDraft() {
+		const pending = pendingDraft.value;
+		if (!pending || draft.writing()) {
+			return;
+		}
+		pendingDraft.value = null;
+		if (
+			disposed ||
+			pending.generation !== draft.article.generation ||
+			pending.epoch !== loadEpoch
+		) {
+			return;
+		}
+		draft.workingDraft.saving = true;
+		draft.workingDraft.message = '';
+		try {
+			await writeDraft(
+				pending.sent,
+				pending.target,
+				pending.generation,
+				pending.epoch,
+				pending.overwrite,
+			);
 		} finally {
 			draft.workingDraft.saving = false;
 		}
@@ -297,7 +406,7 @@ export function useEditorPage() {
 		}
 	}
 	async function newArticle() {
-		if (draft.writing() || loading.value || pendingLoad.value) {
+		if (draft.writing() || loading.value || pendingLoad.value || pendingDraft.value) {
 			return;
 		}
 		if (
@@ -310,6 +419,9 @@ export function useEditorPage() {
 		await router.replace({ path: '/editor', query: { kind: 'article' } });
 	}
 	async function reopen() {
+		if (draft.writing() || pendingDraft.value) {
+			return;
+		}
 		if (
 			!loadError.value &&
 			draft.hasUnsavedEditing() &&
@@ -348,6 +460,11 @@ export function useEditorPage() {
 		saveCopy,
 		keepDraft,
 		workingStatus,
+		pendingDraft,
+		cancelDraft,
+		confirmDraft,
+		draftSuccess,
+		dismissDraftSuccess,
 		pendingLoad,
 		cancelLoad,
 		confirmLoad,

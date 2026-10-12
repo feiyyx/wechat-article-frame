@@ -8,6 +8,8 @@ import { RouterLink } from 'vue-router';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
+import UiTooltip from '../../component/ui/tooltip';
+import UiDialog from '../../component/ui/dialog';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useEditorPage } from './editor.store';
 import './editor.scss';
@@ -26,6 +28,60 @@ export default defineComponent({
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
+					{page.pendingDraft.value && (
+						<UiDialog title="覆盖已有草稿？" onClose={page.cancelDraft}>
+							{{
+								default: () => {
+									const pending = page.pendingDraft.value!;
+									return (
+										<>
+											<p>
+												已有草稿“{pending.target.name || '未命名草稿'}
+												”，是否用当前编辑内容覆盖？
+											</p>
+											<p class="draft-overwrite-time">
+												最近保存于{' '}
+												{new Date(pending.target.updatedAt).toLocaleString(
+													'zh-CN',
+												)}
+											</p>
+											<p>
+												覆盖只更新这份草稿，文章保持原样。取消可继续编辑。
+											</p>
+											{pending.overwrite &&
+												pending.target.sourceArticleRevision !==
+												pending.sent.sourceArticleRevision && (
+												<p>
+													确认后，草稿将以当前文章版本为来源；保留的旧草稿副本不变。
+												</p>
+											)}
+										</>
+									);
+								},
+								actions: () => {
+									return (
+										<>
+											<button
+												type="button"
+												class="ui-button ui-button--secondary"
+												data-dialog-cancel
+												onClick={page.cancelDraft}
+											>
+												取消
+											</button>
+											<UiButton
+												variant="primary"
+												data-action="confirm-draft"
+												onClick={page.confirmDraft}
+											>
+												确认覆盖
+											</UiButton>
+										</>
+									);
+								},
+							}}
+						</UiDialog>
+					)}
 					<div class="editor-page-heading">
 						<div>
 							<span class="eyebrow">专注内容，慢慢排版</span>
@@ -170,70 +226,89 @@ export default defineComponent({
 						<div class="editor-column">
 							{page.kind.value === 'article' ? (
 								<>
-									<UiNotice
-										message={
-											page.loading.value
-												? '正在读取文章…'
-												: page.draft.article.deleted
-													? '这篇文章已删除。当前内容可另存为副本，也可在文章列表恢复后重新打开。'
-													: `${page.saveStatus.value}。文章和服务器草稿分别保存；未保存修改仍只在本会话中保留。`
-										}
-									/>
+									{page.loading.value || page.draft.article.deleted ? (
+										<UiNotice
+											message={
+												page.loading.value
+													? '正在读取文章…'
+													: '这篇文章已删除。当前内容可另存为副本，也可在文章列表恢复后重新打开。'
+											}
+										/>
+									) : (
+										<div class="ui-notice editor-save-status">
+											<span role="status">{page.saveStatus.value}</span>
+											<UiTooltip message="文章和服务器草稿分别保存；未保存修改仍只在本会话中保留。" />
+										</div>
+									)}
 									{page.draft.article.message && (
 										<UiNotice
 											tone={page.draft.article.failed ? 'error' : 'success'}
 											message={page.draft.article.message}
 										/>
 									)}
-									<section
-										class="server-draft-status"
-										aria-label="服务器草稿保存状态"
-									>
-										<strong role="status" aria-live="polite">
-											{page.workingStatus.value}
-										</strong>
-										{page.draft.workingDraft.document && (
-											<p>
-												最近保存于{' '}
-												<time
-													datetime={
-														page.draft.workingDraft.document.updatedAt
+									{page.draftSuccess.value && (
+										<UiNotice
+											data-testid="draft-save-success"
+											tone="success"
+											message={page.draftSuccess.value}
+											closable
+											onClose={page.dismissDraftSuccess}
+										/>
+									)}
+									{(page.draft.workingDraft.document ||
+										page.draft.workingDraft.saving ||
+										page.draft.workingDraft.failed) && (
+										<section
+											class="server-draft-status"
+											aria-label="服务器草稿保存状态"
+										>
+											<strong role="status" aria-live="polite">
+												{page.workingStatus.value}
+											</strong>
+											{page.draft.workingDraft.document && (
+												<p>
+													最近保存于{' '}
+													<time
+														datetime={
+															page.draft.workingDraft.document
+																.updatedAt
+														}
+													>
+														{new Date(
+															page.draft.workingDraft.document
+																.updatedAt,
+														).toLocaleString('zh-CN')}
+													</time>
+													<RouterLink
+														to={{
+															path: '/editor',
+															query: {
+																kind: 'article',
+																draftId:
+																	page.draft.workingDraft.document
+																		.id,
+															},
+														}}
+													>
+														{page.draft.workingDraft.active
+															? '当前草稿链接'
+															: '查看保留的草稿'}
+													</RouterLink>
+												</p>
+											)}
+											{page.draft.workingDraft.failed &&
+												page.draft.workingDraft.message && (
+												<UiNotice
+													tone={
+														page.draft.workingDraft.failed
+															? 'error'
+															: 'success'
 													}
-												>
-													{new Date(
-														page.draft.workingDraft.document.updatedAt,
-													).toLocaleString('zh-CN')}
-												</time>
-												<RouterLink
-													to={{
-														path: '/editor',
-														query: {
-															kind: 'article',
-															draftId:
-																page.draft.workingDraft.document.id,
-														},
-													}}
-												>
-													{page.draft.workingDraft.active
-														? '当前草稿链接'
-														: '查看保留的草稿'}
-												</RouterLink>
-											</p>
-										)}
-										{page.draft.workingDraft.message && (
-											<UiNotice
-												tone={
-													page.draft.workingDraft.failed
-														? 'error'
-														: 'success'
-												}
-												message={page.draft.workingDraft.message}
-											/>
-										)}
-										<small>
-											草稿独立保存在服务器，保持为草稿不会更新文章。
-										</small>
-									</section>
+													message={page.draft.workingDraft.message}
+												/>
+											)}
+										</section>
+									)}
 								</>
 							) : (
 								<UiNotice message="模板标题与正文仍只在本次会话中保留，模板保存将在后续开放。" />

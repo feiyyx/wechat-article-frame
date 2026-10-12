@@ -25,6 +25,12 @@ export default class DraftController extends Controller {
 		const data = await this.ctx.business.draft.update(id, input, revision);
 		this.ctx.body = { success: true, data };
 	}
+	async overwrite() {
+		const id = validate(articleIdSchema, this.ctx.params.id, '草稿');
+		const { revision, ...input } = validate(draftUpdateSchema, this.ctx.request.body, '草稿');
+		const data = await this.ctx.business.draft.overwrite(id, input, revision);
+		this.ctx.body = { success: true, data };
+	}
 	async delete() {
 		await this.setDeleted(true);
 	}

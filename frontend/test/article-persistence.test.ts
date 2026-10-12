@@ -54,7 +54,7 @@ function response(data: unknown) {
 	return {
 		ok: true,
 		json: async () => {
-			return { success: true, data };
+			return { success: true, data, draftState: { drafts: [], issues: [] } };
 		},
 	};
 }
@@ -120,7 +120,7 @@ test('saving sends metadata and formatted body with CSRF, then updates the URL a
 	});
 	expect(draft.article.document?.id).toBe(firstId);
 	expect(router.currentRoute.value.query.id).toBe(firstId);
-	expect(view.text()).toContain('已保存。');
+	expect(view.get('.editor-save-status [role="status"]').text()).toBe('已保存');
 	await view.get('[aria-controls="editor-preview-panel"]').trigger('click');
 	expect(view.getComponent(PhonePreview).props()).toMatchObject({
 		title: '预览的标题',
@@ -136,7 +136,7 @@ test('opening a saved detail URL in a new session restores the body and all prev
 	expect(view.get<HTMLInputElement>('[name="preview-title"]').element.value).toBe(saved.title);
 	expect(view.getComponent(RichTextEditor).props('modelValue')).toBe(saved.content);
 	expect(draft.article.baseline?.author).toBe(saved.author);
-	expect(view.text()).toContain('已保存。');
+	expect(view.get('.editor-save-status [role="status"]').text()).toBe('已保存');
 	expect(fetchMock).toHaveBeenCalledWith(
 		`/api/articles/${firstId}`,
 		expect.objectContaining({ cache: 'no-store' }),

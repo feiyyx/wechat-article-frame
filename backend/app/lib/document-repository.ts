@@ -34,7 +34,7 @@ function errorCode(error: unknown): string | undefined {
 	return error && typeof error === 'object' && 'code' in error ? String(error.code) : undefined;
 }
 
-async function serial<T>(key: string, operation: () => Promise<T>): Promise<T> {
+export async function serialDocumentWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
 	const current = (writes.get(key) ?? Promise.resolve()).catch(() => {
 	}).then(operation);
 	writes.set(key, current);
@@ -46,6 +46,8 @@ async function serial<T>(key: string, operation: () => Promise<T>): Promise<T> {
 		}
 	}
 }
+
+const serial = serialDocumentWrite;
 
 export class DocumentRepository<Document extends StoredDocument, Input, Item extends Metadata> {
 	readonly directory: string;

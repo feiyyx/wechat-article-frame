@@ -9,7 +9,7 @@ export class DocumentRequestError extends Error {
 	}
 }
 
-export async function readResponse(response: Response): Promise<unknown> {
+export async function readResponse(response: Pick<Response, 'ok' | 'json'>): Promise<unknown> {
 	let body: unknown;
 	try {
 		body = await response.json();

@@ -46,12 +46,12 @@ describe('server working draft API', () => {
 	async function write(method, path, body, expected) {
 		const auth = await app.httpRequest().get('/api/csrf-token').expect(200);
 		const request = app.httpRequest();
-		return request[method](path)
+		const pending = request[method](path)
 			.set('Cookie', auth.headers['set-cookie'])
 			.set('x-csrf-token', auth.body.data.token)
 			.set('Accept', 'application/json')
-			.send(body)
-			.expect(expected);
+			.send(body);
+		return expected === undefined ? pending : pending.expect(expected);
 	}
 	before(async () => {
 		originalDirectory = process.env.DATA_DIR;
@@ -113,6 +113,152 @@ describe('server working draft API', () => {
 			(await app.httpRequest().get('/api/articles').expect(200)).body.data.articles,
 			[],
 		);
+	});
+	it('returns associated active draft metadata on article reads and serializes simultaneous first saves', async () => {
+		const article = (await write('post', '/api/articles', toArticle(input, '单草稿验收'), 201))
+			.body.data;
+		const path = `/api/articles/${article.id}`;
+		assert.deepEqual((await app.httpRequest().get(path).expect(200)).body.draftState, {
+			drafts: [],
+			issues: [],
+		});
+		const linked = {
+			...input,
+			sourceArticleId: article.id,
+			sourceArticleRevision: article.revision,
+		};
+		const results = await Promise.all([
+			write('post', '/api/drafts', linked),
+			write('post', '/api/drafts', linked),
+		]);
+		assert.deepEqual(
+			results
+				.map((result) => {
+					return result.status;
+				})
+				.sort(),
+			[201, 409],
+		);
+		assert.equal(
+			results.find((result) => {
+				return result.status === 409;
+			}).body.error.code,
+			'DRAFT_EXISTS',
+		);
+		const state = (await app.httpRequest().get(path).expect(200)).body.draftState;
+		assert.equal(state.drafts.length, 1);
+		assert.equal(state.drafts[0].sourceArticleId, article.id);
+		assert.equal('content' in state.drafts[0], false);
+		assert.deepEqual(
+			(await app.httpRequest().get(`${path}/drafts`).expect(200)).body.data,
+			state,
+		);
+		const persisted = JSON.parse(
+			await files.readFile(join(directory, 'articles', article.id, 'article.json'), 'utf8'),
+		);
+		assert.equal('draftState' in persisted, false);
+		await write('delete', `/api/drafts/${state.drafts[0].id}`, { revision: 1 }, 200);
+		assert.equal(
+			(await app.httpRequest().get(path).expect(200)).body.draftState.drafts.length,
+			0,
+		);
+	});
+	it('confirmed overwrite reuses the draft ID and checks both revisions before explicitly rebasing its source', async () => {
+		const article = (await write('post', '/api/articles', toArticle(input, '覆盖来源'), 201))
+			.body.data;
+		const draft = (
+			await write(
+				'post',
+				'/api/drafts',
+				{ ...input, sourceArticleId: article.id, sourceArticleRevision: 1 },
+				201,
+			)
+		).body.data;
+		const updatedArticle = (
+			await write(
+				'put',
+				`/api/articles/${article.id}`,
+				{ ...articleInput(article), content: '<p>文章的第二版</p>', revision: 1 },
+				200,
+			)
+		).body.data;
+		const path = `/api/drafts/${draft.id}/overwrite`;
+		const body = {
+			...draftInput(draft),
+			content: '<p>确认覆盖的新草稿</p>',
+			sourceArticleRevision: updatedArticle.revision,
+			revision: draft.revision,
+		};
+		await app.httpRequest().put(path).send(body).expect(403);
+		const updated = (await write('put', path, body, 200)).body.data;
+		assert.equal(updated.id, draft.id);
+		assert.equal(updated.createdAt, draft.createdAt);
+		assert.equal(updated.revision, 2);
+		assert.equal(updated.sourceArticleRevision, 2);
+		assert.deepEqual(
+			(await app.httpRequest().get(`/api/articles/${article.id}`).expect(200)).body.data,
+			updatedArticle,
+		);
+		const bytes = await files.readFile(
+			join(directory, 'drafts', draft.id, 'draft.json'),
+			'utf8',
+		);
+		await write('put', path, body, 409);
+		await write('put', path, { ...body, revision: 2, sourceArticleRevision: 1 }, 409);
+		assert.equal(
+			await files.readFile(join(directory, 'drafts', draft.id, 'draft.json'), 'utf8'),
+			bytes,
+		);
+		assert.equal(
+			(await app.httpRequest().get(`/api/articles/${article.id}/drafts`)).body.data.drafts
+				.length,
+			1,
+		);
+	});
+	it('binds an unlinked retained draft once, rejects another article and preserves legacy copies', async () => {
+		const article = (
+			await write('post', '/api/articles', toArticle(input, '未关联草稿来源'), 201)
+		).body.data;
+		const draft = (await write('post', '/api/drafts', input, 201)).body.data;
+		const body = {
+			...draftInput(draft),
+			sourceArticleId: article.id,
+			sourceArticleRevision: 1,
+			revision: 1,
+		};
+		const bound = (await write('put', `/api/drafts/${draft.id}/overwrite`, body, 200)).body
+			.data;
+		await write(
+			'post',
+			'/api/drafts',
+			{ ...input, sourceArticleId: article.id, sourceArticleRevision: 1 },
+			409,
+		);
+		const other = (await write('post', '/api/articles', toArticle(input, '另一篇文章'), 201))
+			.body.data;
+		await write(
+			'put',
+			`/api/drafts/${draft.id}/overwrite`,
+			{ ...body, sourceArticleId: other.id, revision: 2 },
+			409,
+		);
+		const legacy = {
+			...bound,
+			id: '00000000-0000-4000-8000-000000000098',
+			updatedAt: '2026-10-10T00:00:00.000Z',
+			revision: 1,
+		};
+		const legacyPath = join(directory, 'drafts', legacy.id, 'draft.json');
+		await files.mkdir(join(directory, 'drafts', legacy.id));
+		const bytes = JSON.stringify(legacy);
+		await files.writeFile(legacyPath, bytes);
+		const state = (
+			await app.httpRequest().get(`/api/articles/${article.id}/drafts`).expect(200)
+		).body.data;
+		assert.equal(state.drafts[0].id, draft.id);
+		assert.equal(state.drafts.length, 2);
+		await write('put', `/api/drafts/${legacy.id}/overwrite`, { ...body, revision: 1 }, 409);
+		assert.equal(await files.readFile(legacyPath, 'utf8'), bytes);
 	});
 	it('keeps the source revision fixed and protects changed, deleted and missing articles when saving draft content back', async () => {
 		const article = (await write('post', '/api/articles', toArticle(input), 201)).body.data;

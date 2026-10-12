@@ -2,6 +2,7 @@ import type {
 	DraftDocument,
 	DraftInput,
 	DraftMetadata,
+	DraftList,
 } from '../../../backend/app/lib/draft-document';
 import {
 	DocumentRequestError,
@@ -9,6 +10,38 @@ import {
 	requestDocument,
 	writeDocument,
 } from './document';
+
+export async function readArticleDrafts(id: string, signal?: AbortSignal): Promise<DraftList> {
+	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
+	const { draftListSchema } = await import('../../../backend/app/lib/draft-document');
+	const parsed = articleIdSchema.parse(id);
+	const result = await requestDocument(
+		async (signal) => {
+			return readResponse(
+				await fetch(`/api/articles/${parsed}/drafts`, {
+					signal,
+					cache: 'no-store',
+					credentials: 'same-origin',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		draftListSchema,
+		signal,
+		'草稿',
+	);
+	if (
+		result.drafts.some((draft) => {
+			return draft.sourceArticleId !== id || draft.deletedAt !== null;
+		})
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'关联草稿状态与文章不一致，当前内容已保留。',
+		);
+	}
+	return result;
+}
 
 export async function readDraft(
 	id: string,
@@ -48,6 +81,7 @@ export async function readDraft(
 export async function saveDraft(
 	input: DraftInput,
 	previous: Pick<DraftDocument, 'id' | 'revision'> | null,
+	overwrite = false,
 ): Promise<DraftDocument> {
 	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
 	const { draftInputSchema, draftDocumentSchema } =
@@ -64,7 +98,9 @@ export async function saveDraft(
 	const saved = await requestDocument(
 		async (signal) => {
 			return writeDocument(
-				previous ? `/api/drafts/${previous.id}` : '/api/drafts',
+				previous
+					? `/api/drafts/${previous.id}${overwrite ? '/overwrite' : ''}`
+					: '/api/drafts',
 				previous ? 'PUT' : 'POST',
 				previous ? { ...parsed.data, revision: previous.revision } : parsed.data,
 				signal,

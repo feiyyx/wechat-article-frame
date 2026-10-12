@@ -7,6 +7,7 @@ import {
 	articleRevisionSchema,
 } from '../lib/article-document';
 import { validateDocument as validate, documentDeletedQuery } from '../lib/document-validation';
+import { articleDraftQuerySchema } from '../lib/article-read';
 
 export default class ArticleController extends Controller {
 	private deletedQuery() {
@@ -34,6 +35,13 @@ export default class ArticleController extends Controller {
 	async read() {
 		const id = validate(articleIdSchema, this.ctx.params.id);
 		const data = await this.ctx.business.article.read(id, this.deletedQuery());
+		const draftState = await this.ctx.business.draft.forArticle(id);
+		this.ctx.body = { success: true, data, draftState };
+	}
+	async drafts() {
+		const id = validate(articleIdSchema, this.ctx.params.id);
+		validate(articleDraftQuerySchema, this.ctx.query);
+		const data = await this.ctx.business.draft.forArticle(id);
 		this.ctx.body = { success: true, data };
 	}
 	async duplicate() {

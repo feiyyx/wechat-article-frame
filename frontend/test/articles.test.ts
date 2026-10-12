@@ -54,7 +54,7 @@ function response(data: unknown) {
 	return {
 		ok: true,
 		json: async () => {
-			return { success: true, data };
+			return { success: true, data, draftState: { drafts: [], issues: [] } };
 		},
 	};
 }

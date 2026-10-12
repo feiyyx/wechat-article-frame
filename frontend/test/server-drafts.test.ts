@@ -23,6 +23,7 @@ import {
 	type DraftDocument,
 } from '../../backend/app/lib/draft-document';
 import { articleMetadata } from '../../backend/app/lib/article-fields';
+import { draftMetadata } from '../../backend/app/lib/draft-fields';
 import { fetchMock, healthyResponse } from './setup';
 
 jest.mock('../src/component/editor/rich-text-editor', () => {
@@ -72,11 +73,14 @@ function working(patch: Partial<DraftDocument> = {}): DraftDocument {
 		...patch,
 	};
 }
-function response(data: unknown) {
+function response(
+	data: unknown,
+	draftState = { drafts: [] as ReturnType<typeof draftMetadata>[], issues: [] },
+) {
 	return {
 		ok: true,
 		json: async () => {
-			return { success: true, data };
+			return { success: true, data, draftState };
 		},
 	};
 }
@@ -89,6 +93,7 @@ function failure(code: string, message: string) {
 	};
 }
 let wrapper: VueWrapper | undefined;
+let host: HTMLElement | undefined;
 let articles: Map<string, ArticleDocument>;
 let drafts: Map<string, DraftDocument>;
 let nextDraft: number;
@@ -105,6 +110,9 @@ beforeEach(() => {
 afterEach(async () => {
 	wrapper?.unmount();
 	wrapper = undefined;
+	host?.remove();
+	host = undefined;
+	jest.useRealTimers();
 	await flushPromises();
 });
 function serve() {
@@ -119,8 +127,27 @@ function serve() {
 		const method = options?.method ?? 'GET';
 		const isDraft = path.startsWith('/api/drafts');
 		const body: unknown = options?.body ? JSON.parse(String(options.body)) : undefined;
+		const associated = (id: string) => {
+			return {
+				drafts: [...drafts.values()]
+					.filter((draft) => {
+						return draft.sourceArticleId === id && draft.deletedAt === null;
+					})
+					.sort((a, b) => {
+						return b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+					})
+					.map(draftMetadata),
+				issues: [],
+			};
+		};
+		if (path.endsWith('/drafts') && path.startsWith('/api/articles/')) {
+			return response(associated(path.split('/')[3]!));
+		}
 		if (path === '/api/drafts' && method === 'POST') {
 			const input = draftInputSchema.parse(body);
+			if (input.sourceArticleId && associated(input.sourceArticleId).drafts.length) {
+				return failure('DRAFT_EXISTS', '文章已有草稿，请确认覆盖。');
+			}
 			while (drafts.has(uuid(nextDraft))) {
 				nextDraft++;
 			}
@@ -163,7 +190,7 @@ function serve() {
 						isDraft ? 'DRAFT_DELETED' : 'ARTICLE_DELETED',
 						'文档已删除，当前内容仍保留。',
 					)
-				: response(current);
+				: response(current, associated(id));
 		}
 		if (isDraft) {
 			const { revision, ...input } = draftUpdateSchema.parse(body);
@@ -171,6 +198,12 @@ function serve() {
 				return failure('DRAFT_CONFLICT', '草稿已被其他窗口修改。');
 			}
 			const previous = drafts.get(id)!;
+			if (path.endsWith('/overwrite')) {
+				const source = articles.get(input.sourceArticleId!);
+				if (!source || source.revision !== input.sourceArticleRevision) {
+					return failure('ARTICLE_CONFLICT', '来源文章已变化，当前内容已保留。');
+				}
+			}
 			const document: DraftDocument = {
 				...previous,
 				...input,
@@ -197,18 +230,26 @@ function serve() {
 	});
 }
 async function open(path = '/editor?kind=article') {
+	host?.remove();
+	host = document.createElement('div');
+	document.body.append(host);
 	const pinia = createPinia();
 	const draft = useEditorDraftStore(pinia);
 	const router = createAppRouter(createMemoryHistory());
 	await router.push(path);
 	await router.isReady();
-	wrapper = mount(App, { global: { plugins: [pinia, router] } });
+	wrapper = mount(App, { attachTo: host, global: { plugins: [pinia, router] } });
 	await flushPromises();
 	return { view: wrapper, draft, router };
 }
 async function keep(view: VueWrapper) {
 	await view.get('[data-action="keep-draft"]').trigger('click');
 	await flushPromises();
+	const confirm = document.querySelector<HTMLButtonElement>('[data-action="confirm-draft"]');
+	if (confirm) {
+		confirm.click();
+		await flushPromises();
+	}
 }
 
 test('an unnamed first draft creates an independent server snapshot and a reloadable draft link', async () => {
@@ -320,9 +361,9 @@ test('saving a linked working draft as an article checks its source revision and
 	expect(view.get('.server-draft-status').text()).toContain('副本仍保留');
 	draft.update('article', '<p>正式保存后的下一轮工作</p>');
 	await keep(view);
-	expect(drafts.size).toBe(2);
+	expect(drafts.size).toBe(1);
 	expect(draft.workingDraft.document).toMatchObject({
-		id: uuid(202),
+		id: draftId,
 		sourceArticleId: articleId,
 		sourceArticleRevision: 2,
 	});
@@ -393,7 +434,7 @@ test('slow draft responses preserve newer edits and cannot claim those edits wer
 	expect(draft.workingDraft.baseline?.content).toBe('<p>请求发起时的内容</p>');
 	expect(draft.workingDirty()).toBe(true);
 	expect(draft.article.document?.revision).toBe(1);
-	expect(view.get('.server-draft-status').text()).toContain('之后的修改仍未保存');
+	expect(view.get('[data-testid="draft-save-success"]').text()).toContain('之后的修改仍未保存');
 });
 
 test.each(['STORAGE_ERROR', 'IMAGE_NOT_PERSISTED', 'DRAFT_CONFLICT'])(
@@ -542,4 +583,107 @@ test('invalid draft IDs, types and source pairs never become accepted editing st
 	fetchMock.mockClear();
 	await expect(readDraft('../private')).rejects.toThrow('ID 不正确');
 	expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('save explanation is available on hover and keyboard focus, while an unsaved draft has no status card', async () => {
+	const { view } = await open(`/editor?id=${articleId}`);
+	expect(view.get('.editor-save-status [role="status"]').text()).toBe('已保存');
+	expect(view.find('.ui-tooltip-trigger svg').exists()).toBe(true);
+	expect(view.text()).not.toContain('草稿尚未保存');
+	expect(view.find('.server-draft-status').exists()).toBe(false);
+	await view.get('.ui-tooltip').trigger('mouseenter');
+	expect(view.get('[role="tooltip"]').text()).toContain('文章和服务器草稿分别保存');
+	await view.get('.ui-tooltip').trigger('mouseleave');
+	expect(view.find('[role="tooltip"]').exists()).toBe(false);
+	view.get<HTMLButtonElement>('.ui-tooltip-trigger').element.focus();
+	await flushPromises();
+	expect(view.find('[role="tooltip"]').exists()).toBe(true);
+	await view.get('.ui-tooltip-trigger').trigger('keydown', { key: 'Escape' });
+	expect(view.find('[role="tooltip"]').exists()).toBe(false);
+});
+
+test('successful first manual save shows a closable inline alert for exactly three seconds', async () => {
+	const { view, draft } = await open();
+	draft.update('article', '<p>首次保存的草稿</p>');
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	await keep(view);
+	expect(view.get('[data-testid="draft-save-success"]').text()).toContain('草稿已保存到服务器');
+	await jest.advanceTimersByTimeAsync(2999);
+	expect(view.find('[data-testid="draft-save-success"]').exists()).toBe(true);
+	await jest.advanceTimersByTimeAsync(1);
+	expect(view.find('[data-testid="draft-save-success"]').exists()).toBe(false);
+	expect(draft.workingDraft.document?.revision).toBe(1);
+	await keep(view);
+	await view.get('[aria-label="关闭成功提示"]').trigger('click');
+	expect(view.find('[data-testid="draft-save-success"]').exists()).toBe(false);
+});
+
+test('an existing draft is returned with the article and cancellation, Escape and confirmation never silently overwrite it', async () => {
+	drafts.set(
+		draftId,
+		working({ name: '已有服务器草稿', sourceArticleId: articleId, sourceArticleRevision: 1 }),
+	);
+	const { view, draft } = await open(`/editor?id=${articleId}`);
+	expect(draft.article.draftState?.drafts[0]?.id).toBe(draftId);
+	draft.update('article', '<p>当前未保存的修改</p>');
+	await view.get('[data-action="keep-draft"]').trigger('click');
+	await flushPromises();
+	const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+	expect(dialog.textContent).toContain('已有服务器草稿');
+	expect(document.activeElement?.hasAttribute('data-dialog-cancel')).toBe(true);
+	expect(drafts.get(draftId)?.revision).toBe(1);
+	const confirm = dialog.querySelector<HTMLButtonElement>('[data-action="confirm-draft"]')!;
+	confirm.focus();
+	confirm.dispatchEvent(
+		new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+	);
+	expect(document.activeElement?.getAttribute('aria-label')).toBe('关闭对话框');
+	dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+	await flushPromises();
+	expect(document.querySelector('[role="dialog"]')).toBeNull();
+	expect(draft.drafts.article).toBe('<p>当前未保存的修改</p>');
+	expect(drafts.get(draftId)?.revision).toBe(1);
+	await keep(view);
+	expect(drafts.size).toBe(1);
+	expect(drafts.get(draftId)?.revision).toBe(2);
+	expect(drafts.get(draftId)?.content).toBe('<p>当前未保存的修改</p>');
+	expect(articles.get(articleId)).toEqual(article());
+});
+
+test('confirmation retains the inspected revision and cannot cover a draft changed in another window', async () => {
+	drafts.set(draftId, working({ sourceArticleId: articleId, sourceArticleRevision: 1 }));
+	const { view, draft } = await open(`/editor?id=${articleId}`);
+	draft.update('article', '<p>本窗口的内容</p>');
+	await view.get('[data-action="keep-draft"]').trigger('click');
+	await flushPromises();
+	drafts.set(
+		draftId,
+		working({
+			sourceArticleId: articleId,
+			sourceArticleRevision: 1,
+			revision: 2,
+			content: '<p>其他窗口已保存</p>',
+		}),
+	);
+	document.querySelector<HTMLButtonElement>('[data-action="confirm-draft"]')!.click();
+	await flushPromises();
+	expect(drafts.get(draftId)?.content).toBe('<p>其他窗口已保存</p>');
+	expect(draft.drafts.article).toBe('<p>本窗口的内容</p>');
+	expect(view.get('[role="alert"]').text()).toContain('其他窗口修改');
+	expect(view.find('[data-testid="draft-save-success"]').exists()).toBe(false);
+});
+
+test('saving a new article from an unlinked draft lets the next confirmed save bind that same draft ID', async () => {
+	drafts.set(draftId, working({ name: '新文章的当前草稿' }));
+	const { view, draft } = await open(`/editor?draftId=${draftId}`);
+	await view.get('[data-action="save"]').trigger('click');
+	await flushPromises();
+	draft.update('article', '<p>新文章下一轮编辑</p>');
+	await keep(view);
+	expect(drafts.size).toBe(1);
+	expect(drafts.get(draftId)).toMatchObject({
+		sourceArticleId: uuid(301),
+		sourceArticleRevision: 1,
+		revision: 2,
+	});
 });

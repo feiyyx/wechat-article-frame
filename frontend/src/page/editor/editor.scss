@@ -77,6 +77,15 @@
 .editor-column {
 	min-width: 0;
 }
+.editor-save-status {
+	display: flex;
+	align-items: center;
+	margin: 13px 0;
+}
+.draft-overwrite-time {
+	color: #68776d;
+	font-size: 12px;
+}
 .server-draft-status,
 .editor-load-confirm {
 	margin: 16px 0;

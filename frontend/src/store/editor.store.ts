@@ -4,7 +4,8 @@ import type {
 	ArticleInput,
 	ArticleMetadata,
 } from '../../../backend/app/lib/article-document';
-import type { DraftDocument, DraftInput } from '../../../backend/app/lib/draft-document';
+import type { DraftDocument, DraftInput, DraftList } from '../../../backend/app/lib/draft-document';
+import type { ArticleRead } from '../../../backend/app/lib/article-read';
 import { articleInput } from '../../../backend/app/lib/article-fields';
 import { draftInput } from '../../../backend/app/lib/draft-fields';
 import { articleStyleVersion } from '../../../backend/app/lib/article-style';
@@ -64,6 +65,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			titles: { article: '', template: '' },
 			workingDraft: workingState(),
 			article: {
+				draftState: null as DraftList | null,
 				document: null as ArticleDocument | null,
 				baseline: null as ArticleInput | null,
 				metadata: emptyMetadata(),
@@ -125,6 +127,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.generation++;
 			this.article.document = null;
 			this.article.baseline = null;
+			this.article.draftState = null;
 			this.article.deleted = false;
 			this.article.failed = false;
 			this.article.message = '';
@@ -148,7 +151,13 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			if (this.article.generation !== generation) {
 				return false;
 			}
-			const unchanged = JSON.stringify(this.workingSnapshot()) === JSON.stringify(sent);
+			const unchanged =
+				JSON.stringify({
+					...this.workingSnapshot(),
+					sourceArticleId: null,
+					sourceArticleRevision: null,
+				}) ===
+				JSON.stringify({ ...sent, sourceArticleId: null, sourceArticleRevision: null });
 			this.workingDraft.document = document;
 			this.workingDraft.baseline = canonicalDraft(draftInput(document));
 			this.workingDraft.active = true;
@@ -233,10 +242,17 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.failed = false;
 			this.article.message = '文章名称已更新，未保存的修改已保留。';
 		},
-		openArticle(document: ArticleDocument) {
+		openArticle(document: ArticleDocument | ArticleRead) {
 			this.resetWorkingDraft();
+			this.article.draftState = 'draftState' in document ? document.draftState : null;
 			this.article.generation++;
-			this.article.document = document;
+			if ('draftState' in document) {
+				const { draftState, ...stored } = document;
+				this.article.document = stored;
+				this.article.draftState = draftState;
+			} else {
+				this.article.document = document;
+			}
 			this.article.baseline = canonical(articleInput(document));
 			this.titles.article = document.name;
 			this.drafts.article = document.content;
@@ -254,6 +270,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.resetWorkingDraft();
 			this.article.generation++;
 			this.article.document = null;
+			this.article.draftState = null;
 			this.article.baseline = null;
 			this.article.metadata = emptyMetadata();
 			this.article.message = '';
@@ -273,6 +290,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			}
 			const unchanged = JSON.stringify(this.articleSnapshot()) === JSON.stringify(original);
 			this.article.document = document;
+			this.article.draftState = null;
 			this.article.baseline = canonical(articleInput(document));
 			if (unchanged) {
 				this.titles.article = document.name;
@@ -294,7 +312,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				this.workingDraft.failed = false;
 				this.workingDraft.conflicted = false;
 				this.workingDraft.message =
-					'文章已保存，服务器草稿副本仍保留。再次保持为草稿将建立基于此文章的新工作副本。';
+					'文章已保存，服务器草稿仍保留。再次保持为草稿时可确认覆盖，复用同一份草稿。';
 			}
 			return true;
 		},

@@ -1,0 +1,83 @@
+import {
+	defineComponent,
+	ref,
+	onMounted,
+	onBeforeUnmount,
+	useId,
+} from 'vue';
+
+export default defineComponent({
+	name: 'UiDialog',
+	props: { title: { type: String, required: true } },
+	emits: ['close'],
+	setup(props, { slots, emit }) {
+		const id = useId();
+		const panel = ref<HTMLElement>();
+		const previous = document.activeElement;
+		const oldOverflow = document.body.style.overflow;
+		onMounted(() => {
+			document.body.style.overflow = 'hidden';
+			panel.value?.querySelector<HTMLButtonElement>('[data-dialog-cancel]')?.focus();
+		});
+		onBeforeUnmount(() => {
+			document.body.style.overflow = oldOverflow;
+			if (previous instanceof HTMLElement && previous.isConnected) {
+				previous.focus();
+			}
+		});
+		function keydown(event: KeyboardEvent) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				emit('close');
+			}
+			if (event.key === 'Tab') {
+				const controls = Array.from(
+					panel.value?.querySelectorAll<HTMLElement>(
+						'button:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+					) ?? [],
+				);
+				const first = controls[0];
+				const last = controls.at(-1);
+				if (event.shiftKey && document.activeElement === first) {
+					event.preventDefault();
+					last?.focus();
+				} else if (!event.shiftKey && document.activeElement === last) {
+					event.preventDefault();
+					first?.focus();
+				}
+			}
+		}
+		return () => {
+			return (
+				<div class="ui-dialog-backdrop" onKeydown={keydown}>
+					<section
+						ref={panel}
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby={`${id}-title`}
+						aria-describedby={`${id}-description`}
+						class="ui-dialog"
+					>
+						<header>
+							<h2 id={`${id}-title`}>{props.title}</h2>
+							<button
+								type="button"
+								class="ui-dialog-close"
+								aria-label="关闭对话框"
+								onClick={() => {
+									emit('close');
+								}}
+							>
+								×
+							</button>
+						</header>
+						<div id={`${id}-description`} class="ui-dialog-content">
+							{slots.default?.()}
+						</div>
+						<footer>{slots.actions?.()}</footer>
+					</section>
+				</div>
+			);
+		};
+	},
+});

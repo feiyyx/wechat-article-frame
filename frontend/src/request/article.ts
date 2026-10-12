@@ -4,6 +4,7 @@ import type {
 	ArticleList,
 	ArticleMetadata,
 } from '../../../backend/app/lib/article-document';
+import type { ArticleRead } from '../../../backend/app/lib/article-read';
 
 import {
 	DocumentRequestError as ArticleRequestError,
@@ -69,31 +70,53 @@ export async function readArticle(
 	id: string,
 	signal?: AbortSignal,
 	deleted = false,
-): Promise<ArticleDocument> {
-	const { articleIdSchema, articleDocumentSchema } =
-		await import('../../../backend/app/lib/article-document');
+): Promise<ArticleRead> {
+	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
+	const { articleReadSchema } = await import('../../../backend/app/lib/article-read');
 	const parsed = articleIdSchema.safeParse(id);
 	if (!parsed.success) {
 		throw new ArticleRequestError('INVALID_ID', '文章链接中的 ID 不正确，请检查链接。');
 	}
 	const document = await requestArticle(
 		async (signal) => {
-			return responseData(
-				await fetch(`/api/articles/${parsed.data}${deleted ? '?deleted=true' : ''}`, {
+			const response = await fetch(
+				`/api/articles/${parsed.data}${deleted ? '?deleted=true' : ''}`,
+				{
 					signal,
 					cache: 'no-store',
 					credentials: 'same-origin',
 					headers: { Accept: 'application/json' },
-				}),
+				},
 			);
+			const envelope: unknown = await response.json();
+			const data = await responseData({
+				ok: response.ok,
+				json: async () => {
+					return envelope;
+				},
+			});
+			return {
+				...(data as Record<string, unknown>),
+				draftState: (envelope as { draftState?: unknown }).draftState,
+			};
 		},
-		articleDocumentSchema,
+		articleReadSchema,
 		signal,
 	);
 	if (document.id !== parsed.data || Boolean(document.deletedAt) !== deleted) {
 		throw new ArticleRequestError(
 			'INVALID_RESPONSE',
 			'服务返回的文章与请求不一致，当前草稿已保留。',
+		);
+	}
+	if (
+		document.draftState.drafts.some((draft) => {
+			return draft.sourceArticleId !== parsed.data || draft.deletedAt !== null;
+		})
+	) {
+		throw new ArticleRequestError(
+			'INVALID_RESPONSE',
+			'关联草稿状态与文章不一致，当前内容已保留。',
 		);
 	}
 	return document;

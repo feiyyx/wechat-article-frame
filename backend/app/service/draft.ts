@@ -36,6 +36,21 @@ export default class DraftService extends Service {
 			return repository.list(deleted);
 		});
 	}
+	async forArticle(id: string) {
+		return this.storage((repository) => {
+			return repository.forArticle(id);
+		});
+	}
+	async overwrite(
+		id: string,
+		input: DraftInput,
+		revision: number,
+		normalize: (content: string) => string,
+	) {
+		return this.storage((repository) => {
+			return repository.overwrite(id, input, revision, normalize);
+		});
+	}
 	async update(
 		id: string,
 		input: DraftInput,
