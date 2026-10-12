@@ -1,0 +1,425 @@
+import {
+	computed,
+	ref,
+	watch,
+	onBeforeUnmount,
+} from 'vue';
+import { useEditorDraftStore } from '../../store/editor.store';
+import {
+	listRecovery,
+	writeRecovery,
+	removeRecovery,
+} from '../../component/editor/recovery-storage';
+import type { RecoverySnapshot } from '../../component/editor/recovery-format';
+import { readArticle } from '../../request/article';
+import { readDraft } from '../../request/draft';
+import { cleanArticleHtml } from '../../component/editor/sanitize-html';
+import { downloadBodyBackup } from '../../component/editor/editor-backup';
+import type { ArticleDocument } from '../../../../backend/app/lib/article-document';
+import type { DraftDocument, DraftInput } from '../../../../backend/app/lib/draft-document';
+
+// A fresh runtime gets a new writer ID, including duplicated/reopened tabs.
+const sessionId = crypto.randomUUID();
+
+export function useEditorRecovery(options: {
+	kind: () => 'article' | 'template';
+	context: () => string;
+	available: () => boolean;
+}) {
+	const draft = useEditorDraftStore();
+	const ready = ref(false);
+	const candidates = ref<RecoverySnapshot[]>([]);
+	const selected = ref<RecoverySnapshot | null>(null);
+	const pending = ref<RecoverySnapshot | null>(null);
+	const busy = ref(false);
+	const error = ref('');
+	const message = ref('');
+	const issues = ref<string[]>([]);
+	const savedAt = ref('');
+	let disposed = false;
+	let epoch = 0;
+	let debounce: ReturnType<typeof setTimeout> | undefined;
+	let deadline: ReturnType<typeof setTimeout> | undefined;
+	let writes: Promise<unknown> = Promise.resolve();
+	watch(
+		() => {
+			const document = draft.workingDraft.active
+				? draft.workingDraft.document
+				: draft.article.document;
+			return options.kind() === 'template'
+				? 'template'
+				: `${draft.article.generation}:${document?.id ?? ''}`;
+		},
+		() => {
+			savedAt.value = '';
+		},
+		{ flush: 'sync' },
+	);
+	const live = new Set<string>();
+	const presence =
+		typeof BroadcastChannel === 'undefined'
+			? null
+			: new BroadcastChannel('wechat-article-frame-recovery-presence');
+	if (presence) {
+		presence.onmessage = (event: MessageEvent) => {
+			const value: unknown = event.data;
+			if (
+				!value ||
+				typeof value !== 'object' ||
+				!('sessionId' in value) ||
+				typeof value.sessionId !== 'string'
+			) {
+				return;
+			}
+			if (value.sessionId !== sessionId) {
+				live.add(value.sessionId);
+				if ('probe' in value && value.probe === true) {
+					presence.postMessage({ sessionId });
+				}
+			}
+		};
+		presence.postMessage({ sessionId, probe: true });
+	}
+	function capture(): RecoverySnapshot {
+		const kind = options.kind();
+		const working = kind === 'article' && draft.workingDraft.active ? draft.workingDraft : null;
+		const document = kind === 'article' ? (working?.document ?? draft.article.document) : null;
+		const editable: DraftInput =
+			kind === 'article'
+				? draft.workingSnapshot()
+				: {
+						...draft.workingSnapshot(),
+						name: draft.titles.template,
+						content: cleanArticleHtml(draft.drafts.template).html,
+						title: '',
+						summary: '',
+						author: '',
+						previewDate: null,
+						sourceArticleId: null,
+						sourceArticleRevision: null,
+					};
+		const articleBaseline = draft.article.baseline;
+		const baseline =
+			kind === 'template'
+				? null
+				: working
+					? working.baseline
+					: articleBaseline
+						? {
+								...articleBaseline,
+								type: 'article-draft' as const,
+								sourceArticleId: null,
+								sourceArticleRevision: null,
+							}
+						: null;
+		const target = document
+			? {
+					id: document.id,
+					revision: document.revision,
+					type: document.type,
+					createdAt: document.createdAt,
+					updatedAt: document.updatedAt,
+					sourceArticleId:
+						document.type === 'article-draft' ? document.sourceArticleId : null,
+					sourceArticleRevision:
+						document.type === 'article-draft' ? document.sourceArticleRevision : null,
+				}
+			: null;
+		return {
+			formatVersion: 1,
+			id: `${sessionId}:${kind}:${kind === 'article' ? draft.article.generation : 0}`,
+			sessionId,
+			kind,
+			editable,
+			target,
+			baseline,
+			documentKey: target ? `${target.type}:${target.id}` : `new:${kind}`,
+			dirty: draft.hasUnsavedEditing(kind),
+			savedAt: new Date().toISOString(),
+			resolvedAt: null,
+		};
+	}
+	function fingerprint() {
+		const snapshot = capture();
+		return JSON.stringify({ ...snapshot, savedAt: '', resolvedAt: null });
+	}
+	function clearTimers() {
+		clearTimeout(debounce);
+		clearTimeout(deadline);
+		deadline = undefined;
+	}
+	async function flush(): Promise<boolean> {
+		clearTimers();
+		const snapshot = capture();
+		const operation = writes.then(async () => {
+			await writeRecovery(snapshot);
+			if (
+				!disposed &&
+				snapshot.id === capture().id &&
+				snapshot.documentKey === capture().documentKey
+			) {
+				savedAt.value = snapshot.savedAt;
+				error.value = '';
+			}
+		});
+		writes = operation.catch(() => {
+		});
+		try {
+			await operation;
+			return true;
+		} catch (failure) {
+			if (!disposed) {
+				error.value =
+					failure instanceof Error
+						? failure.message
+						: '本机快照保存失败，请下载正文备份。';
+			}
+			return false;
+		}
+	}
+	watch(
+		() => {
+			return [options.context(), options.available()];
+		},
+		async () => {
+			const current = ++epoch;
+			ready.value = false;
+			candidates.value = [];
+			selected.value = null;
+			clearTimers();
+			if (!options.available()) {
+				return;
+			}
+			try {
+				live.clear();
+				presence?.postMessage({ sessionId, probe: true });
+				const [result] = await Promise.all([
+					listRecovery(),
+					presence
+						? new Promise<void>((resolve) => {
+								setTimeout(resolve, 100);
+							})
+						: Promise.resolve(),
+				]);
+				if (disposed || current !== epoch) {
+					return;
+				}
+				issues.value = result.issues;
+				candidates.value = result.snapshots.filter((snapshot) => {
+					return (
+						snapshot.documentKey === options.context() &&
+						snapshot.dirty &&
+						!snapshot.resolvedAt &&
+						snapshot.sessionId !== sessionId &&
+						!live.has(snapshot.sessionId)
+					);
+				});
+			} catch (failure) {
+				if (!disposed && current === epoch) {
+					error.value =
+						failure instanceof Error ? failure.message : '无法读取本机恢复快照。';
+				}
+			} finally {
+				if (!disposed && current === epoch) {
+					ready.value = true;
+				}
+			}
+		},
+		{ immediate: true },
+	);
+	watch(
+		() => {
+			return options.available() && ready.value ? fingerprint() : '';
+		},
+		(value, previous) => {
+			if (!value || value === previous || disposed) {
+				return;
+			}
+			clearTimeout(debounce);
+			debounce = setTimeout(() => {
+				void flush();
+			}, 1000);
+			deadline ??= setTimeout(() => {
+				void flush();
+			}, 5000);
+		},
+	);
+	async function discard(snapshot: RecoverySnapshot) {
+		if (
+			busy.value ||
+			!window.confirm('明确放弃这份本机恢复快照？服务器文档和当前编辑内容保持不变。')
+		) {
+			return;
+		}
+		busy.value = true;
+		try {
+			await removeRecovery(snapshot.id);
+			candidates.value = candidates.value.filter((value) => {
+				return value.id !== snapshot.id;
+			});
+			if (selected.value?.id === snapshot.id) {
+				selected.value = null;
+			}
+		} catch {
+			error.value = '未能删除本机快照，原快照仍保留。';
+		} finally {
+			busy.value = false;
+		}
+	}
+	async function restore() {
+		const snapshot = pending.value;
+		if (!snapshot || busy.value || draft.writing()) {
+			return;
+		}
+		busy.value = true;
+		const currentEpoch = epoch;
+		const before = fingerprint();
+		let article: ArticleDocument | undefined;
+		let working: DraftDocument | undefined;
+		let protection = '';
+		try {
+			if (draft.hasUnsavedEditing(options.kind()) && !(await flush())) {
+				throw new Error(
+					'当前新输入尚未备份，已取消恢复。请先保存服务器草稿或下载正文备份。',
+				);
+			}
+			if (snapshot.target) {
+				try {
+					if (snapshot.target.type === 'article-draft') {
+						working = await readDraft(snapshot.target.id);
+						if (working.revision !== snapshot.target.revision) {
+							protection = '服务器草稿已有新修订。';
+						}
+						if (snapshot.target.sourceArticleId) {
+							const source = await readArticle(snapshot.target.sourceArticleId);
+							if (source.revision !== snapshot.target.sourceArticleRevision) {
+								protection = '来源文章已有新修订。';
+							}
+						}
+					} else {
+						article = await readArticle(snapshot.target.id);
+						if (article.revision !== snapshot.target.revision) {
+							protection = '服务器文章已有新修订。';
+						}
+					}
+				} catch (failure) {
+					protection =
+						failure instanceof Error ? failure.message : '无法核对服务器修订。';
+				}
+			}
+			if (disposed || currentEpoch !== epoch || before !== fingerprint()) {
+				throw new Error('核对期间编辑内容或文档已变化，已取消恢复并保留新输入。');
+			}
+			const target = snapshot.target;
+			const base = snapshot.baseline ?? snapshot.editable;
+			if (snapshot.kind === 'article') {
+				if (target?.type === 'article-draft') {
+					draft.openWorkingDraft(
+						!protection && working
+							? working
+							: {
+									...base,
+									...target,
+									type: 'article-draft',
+									deletedAt: null,
+								},
+					);
+					if (protection) {
+						draft.workingDraft.paused = true;
+						draft.workingDraft.conflicted = true;
+					}
+				} else if (target) {
+					draft.openArticle(
+						!protection && article
+							? article
+							: {
+									...base,
+									...target,
+									type: 'article',
+									deletedAt: null,
+								},
+					);
+				} else {
+					draft.newArticle();
+				}
+				draft.article.metadata = {
+					title: snapshot.editable.title,
+					summary: snapshot.editable.summary,
+					author: snapshot.editable.author,
+					previewDate: snapshot.editable.previewDate,
+				};
+				if (protection) {
+					draft.article.conflicted = true;
+					draft.article.failed = true;
+					draft.article.message =
+						protection + ' 已恢复本机内容并暂停普通写入，请重新打开核对或另存为副本。';
+				}
+			}
+			const html = new DOMParser().parseFromString(snapshot.editable.content, 'text/html');
+			let missingImage = false;
+			for (const image of html.querySelectorAll('img')) {
+				if (!/^(https?:|data:)/i.test(image.getAttribute('src') ?? '')) {
+					image.replaceWith(html.createTextNode('[图片未恢复，请重新选择本地文件]'));
+					missingImage = true;
+				}
+			}
+			draft.titles[snapshot.kind] = snapshot.editable.name;
+			draft.update(snapshot.kind, cleanArticleHtml(html.body.innerHTML).html);
+			message.value =
+				'已恢复本机快照，尚未保存到服务器。' +
+				(missingImage ? ' 临时图片字节尚未接入恢复，请重新选择本地文件。' : '');
+			pending.value = null;
+			selected.value = null;
+			if (!(await flush())) {
+				throw new Error(
+					'内容已恢复到编辑器，但新的本机快照未能保存，原恢复快照仍保留。请保存服务器草稿或下载正文备份。',
+				);
+			}
+			await writeRecovery({ ...snapshot, resolvedAt: new Date().toISOString() });
+			candidates.value = candidates.value.filter((value) => {
+				return value.id !== snapshot.id;
+			});
+		} catch (failure) {
+			error.value =
+				failure instanceof Error ? failure.message : '本机内容未能恢复，当前输入已保留。';
+		} finally {
+			busy.value = false;
+		}
+	}
+	function backup() {
+		try {
+			downloadBodyBackup(draft.titles[options.kind()], draft.drafts[options.kind()]);
+			message.value = '已发起正文 HTML 备份下载；不包含本地图片文件，临时图片可能无法显示。';
+		} catch {
+			error.value = '正文备份下载失败，请重试或使用手动复制正文。';
+		}
+	}
+	const blocking = computed(() => {
+		return !ready.value || !!pending.value || busy.value || candidates.value.length > 0;
+	});
+	onBeforeUnmount(() => {
+		if (ready.value && options.available()) {
+			void flush();
+		}
+		disposed = true;
+		epoch++;
+		clearTimers();
+		presence?.close();
+	});
+	return {
+		ready,
+		blocking,
+		candidates,
+		selected,
+		pending,
+		busy,
+		error,
+		message,
+		issues,
+		savedAt,
+		flush,
+		discard,
+		restore,
+		backup,
+	};
+}

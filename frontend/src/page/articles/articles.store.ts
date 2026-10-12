@@ -111,6 +111,12 @@ export function useArticlesPage() {
 				succeeded = true;
 			}
 		} catch (error) {
+			if (
+				error instanceof ArticleRequestError &&
+				['ARTICLE_CONFLICT', 'ARTICLE_DELETED', 'ARTICLE_NOT_FOUND'].includes(error.code)
+			) {
+				draft.protectArticle(target.id, error.message);
+			}
 			if (!disposed) {
 				renameError.value =
 					(error instanceof Error ? error.message : '重命名失败，请重试。') +
@@ -241,6 +247,12 @@ export function useArticlesPage() {
 				succeeded = true;
 			}
 		} catch (error) {
+			if (
+				error instanceof ArticleRequestError &&
+				['ARTICLE_CONFLICT', 'ARTICLE_DELETED', 'ARTICLE_NOT_FOUND'].includes(error.code)
+			) {
+				draft.protectArticle(target.id, error.message);
+			}
 			if (!disposed) {
 				deleteError.value =
 					(error instanceof Error ? error.message : '删除失败，请重试。') +
@@ -278,6 +290,12 @@ export function useArticlesPage() {
 				succeeded = true;
 			}
 		} catch (error) {
+			if (
+				error instanceof ArticleRequestError &&
+				['ARTICLE_CONFLICT', 'ARTICLE_DELETED', 'ARTICLE_NOT_FOUND'].includes(error.code)
+			) {
+				draft.protectArticle(article.id, error.message);
+			}
 			if (!disposed) {
 				actionError.value =
 					(error instanceof Error ? error.message : '操作失败，请重试。') +

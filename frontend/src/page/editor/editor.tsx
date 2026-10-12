@@ -10,6 +10,7 @@ import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
 import UiTooltip from '../../component/ui/tooltip';
 import UiDialog from '../../component/ui/dialog';
+import EditorRecovery from './editor-recovery';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useEditorPage } from './editor.store';
 import './editor.scss';
@@ -28,6 +29,7 @@ export default defineComponent({
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
+					<EditorRecovery recovery={page.recovery} writing={page.draft.writing()} />
 					{page.pendingDraft.value && (
 						<UiDialog title="覆盖已有草稿？" onClose={page.cancelDraft}>
 							{{
@@ -104,6 +106,7 @@ export default defineComponent({
 							{page.kind.value === 'article' && (
 								<>
 									<UiButton
+										data-action="new-article"
 										disabled={
 											page.draft.writing() ||
 											page.loading.value ||
@@ -168,6 +171,7 @@ export default defineComponent({
 									page.loading.value ||
 									!!page.loadError.value ||
 									page.draft.article.deleted ||
+									page.draft.article.conflicted ||
 									(page.draft.workingDraft.active &&
 										page.draft.workingDraft.deleted)
 								}
@@ -241,7 +245,7 @@ export default defineComponent({
 									) : (
 										<div class="ui-notice editor-save-status">
 											<span role="status">{page.saveStatus.value}</span>
-											<UiTooltip message="文章和服务器草稿分别保存；未保存修改仍只在本会话中保留。" />
+											<UiTooltip message="文章和服务器草稿分别保存；本机恢复快照不代表服务器保存成功。" />
 										</div>
 									)}
 									{page.draft.article.message && (
@@ -249,6 +253,16 @@ export default defineComponent({
 											tone={page.draft.article.failed ? 'error' : 'success'}
 											message={page.draft.article.message}
 										/>
+									)}
+									{(page.draft.article.failed ||
+										page.draft.workingDraft.failed ||
+										page.draft.article.conflicted) && (
+										<UiButton
+											data-action="download-backup"
+											onClick={page.recovery.backup}
+										>
+											下载正文备份
+										</UiButton>
 									)}
 									{page.draftSuccess.value && (
 										<UiNotice
@@ -331,7 +345,7 @@ export default defineComponent({
 									)}
 								</>
 							) : (
-								<UiNotice message="模板标题与正文仍只在本次会话中保留，模板保存将在后续开放。" />
+								<UiNotice message="模板尚未开放服务器保存；编辑内容会持续写入本机恢复快照。" />
 							)}
 							{page.loadError.value && (
 								<UiNotice tone="error" message={page.loadError.value} />

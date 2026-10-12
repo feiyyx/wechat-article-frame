@@ -12,6 +12,7 @@ import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import { readDraft } from '../src/request/draft';
+import { listRecovery } from '../src/component/editor/recovery-storage';
 import {
 	articleInputSchema,
 	articleUpdateSchema,
@@ -534,6 +535,8 @@ test('switching to another working draft requires a discard decision and cancell
 	await router.push(`/editor?draftId=${draftId}`);
 	await flushPromises();
 	await view.get('[data-action="confirm-load"]').trigger('click');
+	await flushPromises();
+	await listRecovery();
 	await flushPromises();
 	expect(draft.workingDraft.document?.id).toBe(draftId);
 	expect(draft.drafts.article).toBe(working().content);

@@ -13,6 +13,7 @@ import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import PhonePreview from '../src/component/preview/phone-preview';
 import { listDrafts } from '../src/request/draft';
+import { listRecovery } from '../src/component/editor/recovery-storage';
 import type { DraftDocument, DraftList } from '../../backend/app/lib/draft-document';
 import type { ArticleMetadata, ArticleDocument } from '../../backend/app/lib/article-document';
 import { articleRevisionSchema } from '../../backend/app/lib/article-document';
@@ -205,6 +206,8 @@ async function open(path = '/drafts') {
 }
 async function click(view: VueWrapper, id: string, action: string) {
 	await view.get(`[data-draft-id="${id}"] [data-action="${action}"]`).trigger('click');
+	await flushPromises();
+	await listRecovery();
 	await flushPromises();
 }
 

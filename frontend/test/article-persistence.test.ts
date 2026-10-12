@@ -16,6 +16,7 @@ import { useEditorDraftStore } from '../src/store/editor.store';
 import { readArticle } from '../src/request/article';
 import type { ArticleDocument } from '../../backend/app/lib/article-document';
 import { fetchMock } from './setup';
+import { listRecovery } from '../src/component/editor/recovery-storage';
 
 jest.mock('../src/component/editor/rich-text-editor', () => {
 	return {
@@ -235,10 +236,12 @@ test('new article confirmation protects edits and a confirmed new draft leaves t
 	const { view, draft, router } = await open(`/editor?id=${firstId}`);
 	draft.update('article', '<p>新的未保存内容</p>');
 	const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
-	await view.get('.editor-page-actions button:nth-child(2)').trigger('click');
+	await view.get('[data-action="new-article"]').trigger('click');
 	expect(draft.drafts.article).toBe('<p>新的未保存内容</p>');
 	confirm.mockReturnValue(true);
-	await view.get('.editor-page-actions button:nth-child(2)').trigger('click');
+	await view.get('[data-action="new-article"]').trigger('click');
+	await flushPromises();
+	await listRecovery();
 	await flushPromises();
 	expect(draft.article.document).toBeNull();
 	expect(draft.drafts.article).toBe('<p></p>');

@@ -27,6 +27,45 @@ function emptyMetadata() {
 }
 const initialArticleContent =
 	'<h2>开始写下你的文章</h2><p>在这里输入正文，或粘贴带格式的内容。</p>';
+const initialTemplateContent = '<h2>模板标题</h2><p>在这里准备可复用的文章结构。</p>';
+
+function initialBody(html: string): string {
+	const body = new DOMParser().parseFromString(html, 'text/html').body;
+	const blocks = new Set([
+		'h1',
+		'h2',
+		'h3',
+		'h4',
+		'h5',
+		'h6',
+		'p',
+		'section',
+		'div',
+		'blockquote',
+		'ul',
+		'ol',
+		'table',
+		'pre',
+		'hr',
+	]);
+	function boundary(node: ChildNode | null) {
+		return (
+			node === null ||
+			(node.nodeType === Node.ELEMENT_NODE && blocks.has(node.nodeName.toLowerCase()))
+		);
+	}
+	for (const node of Array.from(body.childNodes)) {
+		if (
+			node.nodeType === Node.TEXT_NODE &&
+			!node.textContent?.trim() &&
+			boundary(node.previousSibling) &&
+			boundary(node.nextSibling)
+		) {
+			node.remove();
+		}
+	}
+	return body.innerHTML;
+}
 
 function canonical(input: ArticleInput): ArticleInput {
 	return {
@@ -35,7 +74,9 @@ function canonical(input: ArticleInput): ArticleInput {
 		title: input.title.trim(),
 		author: input.author.trim(),
 		summary: input.summary.trim(),
-		content: cleanArticleHtml(normalizeImportedHtml(input.content, { standalone: true })).html,
+		content: initialBody(
+			cleanArticleHtml(normalizeImportedHtml(input.content, { standalone: true })).html,
+		),
 	};
 }
 
@@ -70,7 +111,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		return {
 			drafts: {
 				article: initialArticleContent,
-				template: '<h2>模板标题</h2><p>在这里准备可复用的文章结构。</p>',
+				template: initialTemplateContent,
 			},
 			titles: { article: '', template: '' },
 			workingDraft: workingState(),
@@ -83,12 +124,14 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				saving: false,
 				message: '',
 				failed: false,
+				conflicted: false,
 				deleted: false,
 			},
 		};
 	},
 	actions: {
 		ensureWorkingDraft() {
+			this.article.conflicted ??= false;
 			this.workingDraft ??= workingState();
 			this.workingDraft.deleting ??= false;
 			this.workingDraft.deleted ??= false;
@@ -177,7 +220,22 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				JSON.stringify(this.workingDraft.baseline)
 			);
 		},
-		hasUnsavedEditing(): boolean {
+		hasUnsavedEditing(kind: 'article' | 'template' = 'article'): boolean {
+			if (kind === 'template') {
+				return Boolean(
+					this.titles.template.trim() ||
+					initialBody(
+						cleanArticleHtml(
+							normalizeImportedHtml(this.drafts.template, { standalone: true }),
+						).html,
+					) !==
+					initialBody(
+						cleanArticleHtml(
+							normalizeImportedHtml(initialTemplateContent, { standalone: true }),
+						).html,
+					),
+				);
+			}
 			return this.workingDraft?.active && this.workingDraft.baseline
 				? this.workingDirty()
 				: this.hasUnsavedArticle();
@@ -200,6 +258,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.draftState = null;
 			this.article.deleted = false;
 			this.article.failed = false;
+			this.article.conflicted = false;
 			this.article.message = '';
 			this.article.metadata = {
 				title: document.title,
@@ -260,8 +319,19 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			if (this.articleSaveTarget()?.id === id) {
 				this.article.deleted = true;
 				this.article.failed = true;
+				this.article.conflicted = true;
 				this.article.message =
 					'这篇文章已删除，当前编辑内容仍保留。可另存为副本，或到文章列表恢复后重新打开。';
+			}
+		},
+		protectArticle(id: string, message: string) {
+			if (this.articleSaveTarget()?.id === id) {
+				this.article.conflicted = true;
+				this.article.failed = true;
+				this.article.message = message + ' 当前内容已保留，请重新打开核对或另存为副本。';
+				if (this.workingDraft.active) {
+					this.workingDraft.paused = true;
+				}
 			}
 		},
 		update(kind: 'article' | 'template', html: string) {
@@ -278,6 +348,10 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				status: 'draft',
 				resources: [],
 			});
+		},
+		articleEditingFingerprint(): string {
+			const snapshot = this.articleSnapshot();
+			return JSON.stringify({ ...snapshot, content: initialBody(snapshot.content) });
 		},
 		articleDirty(): boolean {
 			return (
@@ -297,8 +371,10 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				input.author ||
 				input.previewDate ||
 				(input.content !== '<p></p>' &&
-					input.content !==
-					canonical({ ...input, content: initialArticleContent }).content),
+					initialBody(input.content) !==
+					initialBody(
+						canonical({ ...input, content: initialArticleContent }).content,
+					)),
 			);
 		},
 		acceptRename(metadata: ArticleMetadata, previousRevision: number) {
@@ -309,6 +385,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			}
 			if (document.revision !== previousRevision) {
 				this.article.failed = true;
+				this.article.conflicted = true;
 				this.article.message = '文章已有更新，当前草稿仍基于旧版本。请保留草稿并重新打开。';
 				return;
 			}
@@ -342,6 +419,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			};
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.conflicted = false;
 			this.article.deleted = false;
 		},
 		newArticle() {
@@ -353,6 +431,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.metadata = emptyMetadata();
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.conflicted = false;
 			this.article.deleted = false;
 			this.drafts.article = '<p></p>';
 			this.titles.article = '';
@@ -392,6 +471,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				};
 			}
 			this.article.failed = false;
+			this.article.conflicted = false;
 			this.article.deleted = false;
 			this.article.message = unchanged
 				? '文章已保存到本地服务器。'

@@ -4,13 +4,19 @@ import {
 	watch,
 	onBeforeUnmount,
 } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import {
+	useRoute,
+	useRouter,
+	onBeforeRouteLeave,
+	onBeforeRouteUpdate,
+} from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
 import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
 import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draft-document';
 import { useDraftAutosave } from './draft-autosave.store';
+import { useEditorRecovery } from './editor-recovery.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -86,6 +92,42 @@ export function useEditorPage() {
 			(draft.workingDraft.saving && !draft.workingDraft.automatic)
 		);
 	});
+	const recovery = useEditorRecovery({
+		kind: () => {
+			return kind.value;
+		},
+		context: () => {
+			return typeof route.query.draftId === 'string'
+				? `article-draft:${route.query.draftId}`
+				: typeof route.query.id === 'string'
+					? `article:${route.query.id}`
+					: `new:${kind.value}`;
+		},
+		available: () => {
+			return !loading.value && !pendingLoad.value && !loadError.value;
+		},
+	});
+	async function leave() {
+		if (!draft.hasUnsavedEditing(kind.value)) {
+			return true;
+		}
+		if (
+			!window.confirm(
+				'当前有尚未保存到服务器的新修改。是否离开？本机恢复快照不能替代服务器保存。',
+			)
+		) {
+			return false;
+		}
+		await recovery.flush();
+		return true;
+	}
+	onBeforeRouteLeave(leave);
+	onBeforeRouteUpdate(async (to, from) => {
+		if ((to.query.kind === 'template') !== (from.query.kind === 'template')) {
+			return leave();
+		}
+		return true;
+	});
 	function autosaveIdentity() {
 		const working = draft.workingDraft;
 		return !disposed &&
@@ -95,6 +137,7 @@ export function useEditorPage() {
 			!loadError.value &&
 			!pendingLoad.value &&
 			!pendingDraft.value &&
+			!recovery.blocking.value &&
 			working.active &&
 			working.document &&
 			!working.deleted &&
@@ -213,17 +256,36 @@ export function useEditorPage() {
 			return;
 		}
 		loading.value = true;
+		const before = draft.articleEditingFingerprint();
 		loadController = new AbortController();
 		try {
 			if (draftId !== undefined) {
 				const document = await readDraft(target, loadController.signal);
 				if (!disposed && loadEpoch === epoch) {
+					if (before !== draft.articleEditingFingerprint()) {
+						await recovery.flush();
+						if (!disposed && loadEpoch === epoch) {
+							loadError.value =
+								'读取期间有新输入，未替换当前内容。请保留备份后重新打开。';
+						}
+						return;
+					}
 					draft.openWorkingDraft(document);
+					recovery.message.value = '';
 				}
 			} else {
 				const document = await readArticle(target, loadController.signal);
 				if (!disposed && loadEpoch === epoch) {
+					if (before !== draft.articleEditingFingerprint()) {
+						await recovery.flush();
+						if (!disposed && loadEpoch === epoch) {
+							loadError.value =
+								'读取期间有新输入，未替换当前内容。请保留备份后重新打开。';
+						}
+						return;
+					}
 					draft.openArticle(document);
+					recovery.message.value = '';
 				}
 			}
 		} catch (error) {
@@ -265,6 +327,7 @@ export function useEditorPage() {
 			loading.value ||
 			(!asCopy &&
 				(loadError.value ||
+					draft.article.conflicted ||
 					draft.article.deleted ||
 					(draft.workingDraft.active && draft.workingDraft.deleted)))
 		) {
@@ -326,6 +389,7 @@ export function useEditorPage() {
 				loadEpoch === epoch &&
 				kind.value === 'article'
 			) {
+				recovery.message.value = '';
 				await router.replace({ path: '/editor', query: { kind: 'article', id: saved.id } });
 			}
 		} catch (error) {
@@ -341,6 +405,10 @@ export function useEditorPage() {
 					].includes(error.code)
 				) {
 					draft.workingDraft.paused = true;
+					draft.article.conflicted = true;
+				}
+				if (error instanceof ArticleRequestError && error.code === 'ARTICLE_CONFLICT') {
+					draft.article.conflicted = true;
 				}
 				if (
 					error instanceof ArticleRequestError &&
@@ -472,6 +540,7 @@ export function useEditorPage() {
 				loadEpoch === epoch &&
 				kind.value === 'article'
 			) {
+				recovery.message.value = '';
 				draft.workingDraft.message = '';
 				if (!automatic) {
 					await router.replace({
@@ -531,6 +600,9 @@ export function useEditorPage() {
 	}
 	async function confirmLoad() {
 		if (!draft.writing()) {
+			if (!(await checkpointBeforeReplace())) {
+				return;
+			}
 			await load(true);
 		}
 	}
@@ -544,7 +616,11 @@ export function useEditorPage() {
 		) {
 			return;
 		}
+		if (!(await checkpointBeforeReplace())) {
+			return;
+		}
 		draft.newArticle();
+		recovery.message.value = '';
 		await router.replace({ path: '/editor', query: { kind: 'article' } });
 	}
 	async function reopen() {
@@ -552,13 +628,29 @@ export function useEditorPage() {
 			return;
 		}
 		if (
-			!loadError.value &&
 			draft.hasUnsavedEditing() &&
 			!window.confirm('重新打开会替换当前未保存修改。是否读取最近保存的版本？')
 		) {
 			return;
 		}
+		if (!(await checkpointBeforeReplace())) {
+			return;
+		}
 		await load(true);
+	}
+	async function checkpointBeforeReplace() {
+		const before = draft.articleEditingFingerprint();
+		const generation = draft.article.generation;
+		const epoch = loadEpoch;
+		await recovery.flush();
+		if (disposed || epoch !== loadEpoch || generation !== draft.article.generation) {
+			return false;
+		}
+		if (before !== draft.articleEditingFingerprint()) {
+			draft.article.message = '备份期间有新输入或文档变化，已取消替换并保留当前内容。';
+			return false;
+		}
+		return true;
 	}
 	function updateMetadata(field: 'title' | 'author' | 'previewDate', event: Event) {
 		if (event.target instanceof HTMLInputElement) {
@@ -582,6 +674,7 @@ export function useEditorPage() {
 	};
 	return {
 		draft,
+		recovery,
 		loading,
 		loadError,
 		saveStatus,

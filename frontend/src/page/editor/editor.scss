@@ -77,6 +77,28 @@
 .editor-column {
 	min-width: 0;
 }
+.editor-recovery {
+	margin: 16px 0;
+	padding: 16px 20px;
+	border: 1px solid #cddacf;
+	border-radius: 12px;
+	background: #fff;
+	font-size: 13px;
+	line-height: 1.8;
+	h2 {
+		margin: 0;
+		font-size: 16px;
+	}
+}
+.editor-recovery-entry {
+	margin-top: 16px;
+	border-top: 1px solid #dce6dd;
+	padding-top: 12px;
+}
+.editor-recovery-preview {
+	margin-top: 18px;
+	max-width: 430px;
+}
 .editor-save-status {
 	display: flex;
 	align-items: center;

@@ -17,6 +17,17 @@ import { DocumentRequestError } from '../src/request/document';
 import type { DraftDocument } from '../../backend/app/lib/draft-document';
 
 jest.mock('../src/request/draft');
+jest.mock('../src/component/editor/recovery-storage', () => {
+	return {
+		listRecovery: async () => {
+			return { snapshots: [], issues: [] };
+		},
+		writeRecovery: async () => {
+		},
+		removeRecovery: async () => {
+		},
+	};
+});
 jest.mock('../src/request/article', () => {
 	return {
 		...jest.requireActual<typeof import('../src/request/article')>('../src/request/article'),
