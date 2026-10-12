@@ -16,6 +16,7 @@ import { listDrafts } from '../src/request/draft';
 import type { DraftDocument, DraftList } from '../../backend/app/lib/draft-document';
 import type { ArticleMetadata, ArticleDocument } from '../../backend/app/lib/article-document';
 import { articleRevisionSchema } from '../../backend/app/lib/article-document';
+import { draftUpdateSchema } from '../../backend/app/lib/draft-document';
 import { draftMetadata } from '../../backend/app/lib/draft-fields';
 import { fetchMock, healthyResponse } from './setup';
 
@@ -172,18 +173,22 @@ function serve() {
 				? response(current)
 				: failure('DRAFT_DELETED', '草稿已删除，请恢复后重新打开。');
 		}
-		const { revision } = articleRevisionSchema.parse(JSON.parse(String(options.body)));
+		const { revision, ...input } =
+			options.method === 'PUT'
+				? draftUpdateSchema.parse(JSON.parse(String(options.body)))
+				: articleRevisionSchema.parse(JSON.parse(String(options.body)));
 		if (revision !== current.revision) {
 			return failure('DRAFT_CONFLICT', '草稿已被其他窗口修改，请重新核对。');
 		}
 		const updated: DraftDocument = {
 			...current,
+			...input,
 			revision: revision + 1,
 			updatedAt: '2026-10-12T02:00:00.000Z',
 			deletedAt: options.method === 'DELETE' ? '2026-10-12T02:00:00.000Z' : null,
 		};
 		documents.set(id, updated);
-		return response(draftMetadata(updated));
+		return response(options.method === 'PUT' ? updated : draftMetadata(updated));
 	});
 }
 async function open(path = '/drafts') {
@@ -293,7 +298,7 @@ test('a readonly list preview uses server content without changing the editor or
 	expect(view.find('#draft-list-preview').exists()).toBe(false);
 });
 
-test('returning to the same saved revision preserves unsaved editor input without another read', async () => {
+test('returning to the same saved revision preserves editor input without another read', async () => {
 	const { view, editor, router } = await open();
 	editor.openWorkingDraft(workingDocument());
 	editor.update('article', '<p>当前继续编辑的内容</p>');
@@ -302,10 +307,12 @@ test('returning to the same saved revision preserves unsaved editor input withou
 	expect(router.currentRoute.value.query.draftId).toBe(currentId);
 	expect(editor.drafts.article).toBe('<p>当前继续编辑的内容</p>');
 	expect(
-		fetchMock.mock.calls.some(([url]) => {
-			return url === `/api/drafts/${currentId}`;
+		fetchMock.mock.calls.some(([url, options]) => {
+			return url === `/api/drafts/${currentId}` && !options?.method;
 		}),
 	).toBe(false);
+	expect(editor.workingDraft.document?.revision).toBe(2);
+	expect(editor.workingDirty()).toBe(false);
 });
 
 test('switching unsaved content requires confirmation, and both cancellation and failed reads keep it', async () => {

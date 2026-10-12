@@ -265,7 +265,7 @@ test('an unnamed first draft creates an independent server snapshot and a reload
 	expect(draft.workingDirty()).toBe(false);
 	expect(router.currentRoute.value.query).toMatchObject({ draftId });
 	expect(router.currentRoute.value.query.id).toBeUndefined();
-	expect(view.get('.server-draft-status').text()).toContain('草稿已保存到服务器');
+	expect(view.get('.server-draft-status').text()).toMatch(/草稿于 \d+ 秒前保存/);
 	expect(view.get('.server-draft-status time').attributes('datetime')).toBe(
 		'2026-10-11T01:00:00.000Z',
 	);

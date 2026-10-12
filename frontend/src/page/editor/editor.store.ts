@@ -10,6 +10,7 @@ import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
 import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
 import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draft-document';
+import { useDraftAutosave } from './draft-autosave.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -75,6 +76,66 @@ export function useEditorPage() {
 	const dirty = computed(() => {
 		return draft.articleDirty();
 	});
+	const workingDirty = computed(() => {
+		return draft.workingDirty();
+	});
+	const articleSaveBusy = computed(() => {
+		return (
+			draft.article.saving ||
+			draft.workingDraft.deleting ||
+			(draft.workingDraft.saving && !draft.workingDraft.automatic)
+		);
+	});
+	function autosaveIdentity() {
+		const working = draft.workingDraft;
+		return !disposed &&
+			kind.value === 'article' &&
+			!draft.article.saving &&
+			!loading.value &&
+			!loadError.value &&
+			!pendingLoad.value &&
+			!pendingDraft.value &&
+			working.active &&
+			working.document &&
+			!working.deleted &&
+			!working.paused &&
+			!working.conflicted &&
+			route.query.id === undefined &&
+			route.query.draftId === working.document.id
+			? `${draft.article.generation}:${working.document.id}`
+			: '';
+	}
+	async function autosave() {
+		if (!autosaveIdentity() || draft.writing() || !workingDirty.value) {
+			return;
+		}
+		const working = draft.workingDraft;
+		const generation = draft.article.generation;
+		working.saving = true;
+		working.automatic = true;
+		working.message = '';
+		try {
+			await writeDraft(
+				draft.workingSnapshot(),
+				working.document,
+				generation,
+				loadEpoch,
+				false,
+				true,
+			);
+		} finally {
+			draft.workingDraft.saving = false;
+			draft.workingDraft.automatic = false;
+		}
+	}
+	const { elapsed } = useDraftAutosave({
+		identity: autosaveIdentity,
+		updatedAt: () => {
+			return kind.value === 'article' ? draft.workingDraft.document?.updatedAt : undefined;
+		},
+		check: autosave,
+		checkOnReturn: draft.workingDraft.active,
+	});
 	const saveStatus = computed(() => {
 		return draft.article.deleted
 			? '已删除'
@@ -99,9 +160,7 @@ export function useEditorPage() {
 							? draft.workingDraft.document
 								? '草稿副本仍保留'
 								: ''
-							: draft.workingDirty()
-								? '草稿有未保存修改'
-								: '草稿已保存到服务器';
+							: `草稿于 ${elapsed.value} 秒前保存`;
 	});
 	async function load(force = false) {
 		pendingDraft.value = null;
@@ -200,7 +259,7 @@ export function useEditorPage() {
 	async function persist(asCopy: boolean) {
 		if (
 			kind.value !== 'article' ||
-			draft.writing() ||
+			articleSaveBusy.value ||
 			pendingLoad.value ||
 			pendingDraft.value ||
 			loading.value ||
@@ -211,18 +270,49 @@ export function useEditorPage() {
 		) {
 			return;
 		}
-		const original = draft.articleSnapshot();
-		const sent = asCopy
-			? { ...original, name: (original.name || '未命名文章').slice(0, 117) + ' 副本' }
-			: original;
-		const source = draft.articleSaveTarget();
-		const document = asCopy ? null : source;
-		const sourceId = source?.id;
 		const generation = draft.article.generation;
 		const epoch = loadEpoch;
 		draft.article.saving = true;
 		draft.article.message = '';
+		let document: ReturnType<typeof draft.articleSaveTarget> = null;
 		try {
+			if (draft.workingDraft.saving) {
+				await new Promise<void>((resolve) => {
+					const stop = watch(
+						() => {
+							return draft.workingDraft.saving;
+						},
+						(saving) => {
+							if (!saving) {
+								stop();
+								resolve();
+							}
+						},
+						{ flush: 'sync' },
+					);
+				});
+			}
+			if (
+				disposed ||
+				generation !== draft.article.generation ||
+				epoch !== loadEpoch ||
+				kind.value !== 'article'
+			) {
+				return;
+			}
+			if (!asCopy && draft.workingDraft.active && draft.workingDraft.conflicted) {
+				throw new ArticleRequestError(
+					'DRAFT_CONFLICT',
+					'草稿修订已变化，请重新打开核对，或另存为副本。当前内容已保留。',
+				);
+			}
+			const original = draft.articleSnapshot();
+			const sent = asCopy
+				? { ...original, name: (original.name || '未命名文章').slice(0, 117) + ' 副本' }
+				: original;
+			const source = draft.articleSaveTarget();
+			document = asCopy ? null : source;
+			const sourceId = source?.id;
 			const saved = await saveArticle(sent, document);
 			if (asCopy && saved.id === sourceId) {
 				throw new ArticleRequestError(
@@ -240,6 +330,18 @@ export function useEditorPage() {
 			}
 		} catch (error) {
 			if (draft.article.generation === generation) {
+				if (
+					error instanceof ArticleRequestError &&
+					draft.workingDraft.active &&
+					[
+						'ARTICLE_CONFLICT',
+						'ARTICLE_DELETED',
+						'ARTICLE_NOT_FOUND',
+						'DRAFT_CONFLICT',
+					].includes(error.code)
+				) {
+					draft.workingDraft.paused = true;
+				}
 				if (
 					error instanceof ArticleRequestError &&
 					error.code === 'ARTICLE_DELETED' &&
@@ -345,6 +447,7 @@ export function useEditorPage() {
 					'DRAFT_EXISTS',
 					'DRAFT_RETAINED',
 					'DRAFT_NOT_FOUND',
+					'ARTICLE_CONFLICT',
 				].includes(error.code);
 			if (draft.workingDraft.conflicted) {
 				draft.workingDraft.paused = true;
@@ -359,6 +462,7 @@ export function useEditorPage() {
 		generation: number,
 		epoch: number,
 		overwrite = false,
+		automatic = false,
 	) {
 		try {
 			const saved = await saveDraft(sent, previous, overwrite);
@@ -368,13 +472,17 @@ export function useEditorPage() {
 				loadEpoch === epoch &&
 				kind.value === 'article'
 			) {
-				await router.replace({
-					path: '/editor',
-					query: { kind: 'article', draftId: saved.id },
-				});
-				draftSuccess.value = draft.workingDraft.message;
 				draft.workingDraft.message = '';
-				successTimer = setTimeout(dismissDraftSuccess, 3000);
+				if (!automatic) {
+					await router.replace({
+						path: '/editor',
+						query: { kind: 'article', draftId: saved.id },
+					});
+					draftSuccess.value = draft.workingDirty()
+						? '已保存发起请求时的草稿，之后的修改仍未保存为草稿。'
+						: '草稿已保存到服务器，来源文章未被修改。';
+					successTimer = setTimeout(dismissDraftSuccess, 3000);
+				}
 			}
 		} catch (error) {
 			draftFailure(error, generation);
@@ -477,10 +585,13 @@ export function useEditorPage() {
 		loading,
 		loadError,
 		saveStatus,
+		articleSaveBusy,
 		save,
 		saveCopy,
 		keepDraft,
 		workingStatus,
+		workingDirty,
+		elapsed,
 		pendingDraft,
 		cancelDraft,
 		confirmDraft,

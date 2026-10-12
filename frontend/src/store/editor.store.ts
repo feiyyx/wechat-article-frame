@@ -45,6 +45,7 @@ function workingState() {
 		baseline: null as DraftInput | null,
 		active: false,
 		saving: false,
+		automatic: false,
 		deleting: false,
 		deleted: false,
 		restored: false,
@@ -93,6 +94,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft.deleted ??= false;
 			this.workingDraft.restored ??= false;
 			this.workingDraft.paused ??= false;
+			this.workingDraft.automatic ??= false;
 		},
 		writing(): boolean {
 			return (
@@ -182,8 +184,14 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		resetWorkingDraft() {
 			const saving = Boolean(this.workingDraft?.saving);
+			const automatic = Boolean(this.workingDraft?.automatic);
 			const deleting = Boolean(this.workingDraft?.deleting);
-			this.workingDraft = { ...workingState(), saving, deleting };
+			this.workingDraft = {
+				...workingState(),
+				saving,
+				automatic,
+				deleting,
+			};
 		},
 		openWorkingDraft(document: DraftDocument) {
 			this.article.generation++;
@@ -204,6 +212,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft = {
 				...workingState(),
 				saving: Boolean(this.workingDraft?.saving),
+				automatic: Boolean(this.workingDraft?.automatic),
 				deleting: Boolean(this.workingDraft?.deleting),
 				document,
 				baseline: canonicalDraft(draftInput(document)),

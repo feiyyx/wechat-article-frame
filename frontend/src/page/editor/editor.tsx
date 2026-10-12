@@ -130,7 +130,7 @@ export default defineComponent({
 									<UiButton
 										data-action="save-copy"
 										disabled={
-											page.draft.writing() ||
+											page.articleSaveBusy.value ||
 											page.pendingLoad.value ||
 											page.loading.value ||
 											(!!page.loadError.value &&
@@ -163,7 +163,7 @@ export default defineComponent({
 								loading={page.draft.article.saving && page.kind.value === 'article'}
 								disabled={
 									page.kind.value === 'template' ||
-									page.draft.writing() ||
+									page.articleSaveBusy.value ||
 									page.pendingLoad.value ||
 									page.loading.value ||
 									!!page.loadError.value ||
@@ -266,11 +266,26 @@ export default defineComponent({
 											class="server-draft-status"
 											aria-label="服务器草稿保存状态"
 										>
-											<strong role="status" aria-live="polite">
+											<strong role="status" aria-live="off">
 												{page.workingStatus.value}
 											</strong>
+											{page.draft.workingDraft.active &&
+												page.workingDirty.value && <p>有未保存修改。</p>}
+											{page.draft.workingDraft.active &&
+												page.draft.workingDraft.paused && (
+												<p>
+													自动保存已暂停，请重新打开核对修订，或另存为副本。
+												</p>
+											)}
 											{page.draft.workingDraft.document && (
 												<p>
+													{(page.draft.workingDraft.saving ||
+														page.draft.workingDraft.failed) && (
+														<span data-testid="draft-last-save-time">
+															上次成功保存距今 {page.elapsed.value}{' '}
+															秒；
+														</span>
+													)}
 													最近保存于{' '}
 													<time
 														datetime={
