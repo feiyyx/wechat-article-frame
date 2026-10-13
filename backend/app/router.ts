@@ -1,6 +1,8 @@
 import type { Application } from 'egg';
 
 export default (app: Application) => {
+	app.router.post('/api/images', app.controller.image.upload);
+	app.router.get('/api/images/:id', app.controller.image.read);
 	app.router.get('/api/health', app.controller.health.index);
 	app.router.get('/api/csrf-token', app.controller.article.token);
 	app.router.post('/api/articles', app.controller.article.create);

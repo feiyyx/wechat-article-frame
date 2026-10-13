@@ -38,24 +38,34 @@ export class ArticleRepository extends DocumentRepository<
 		value: string,
 		input: ArticleInput,
 		revision: number,
-		normalize?: (content: string) => string,
+		normalize?: (
+			content: string,
+			resources: ArticleInput['resources'],
+		) => string | Promise<string>,
 	) {
-		return this.patch(value, input, revision, (fields) => {
+		return this.patch(value, input, revision, async (fields) => {
 			return normalize && fields.content !== undefined
-				? { ...fields, content: normalize(fields.content) }
+				? { ...fields, content: await normalize(fields.content, fields.resources ?? []) }
 				: fields;
 		});
 	}
 	async rename(value: string, name: string, revision: number) {
 		return this.patch(value, { name }, revision);
 	}
-	async duplicate(value: string, revision: number, normalize: (content: string) => string) {
+	async duplicate(
+		value: string,
+		revision: number,
+		normalize: (
+			content: string,
+			resources: ArticleInput['resources'],
+		) => string | Promise<string>,
+	) {
 		return this.withDocument(value, revision, async (source) => {
 			const now = new Date().toISOString();
 			return this.create({
 				...articleInput(source),
 				name: source.name.slice(0, 117) + ' 副本',
-				content: normalize(source.content),
+				content: await normalize(source.content, source.resources),
 				id: randomUUID(),
 				deletedAt: null,
 				createdAt: now,

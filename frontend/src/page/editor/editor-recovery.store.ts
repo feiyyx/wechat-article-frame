@@ -4,6 +4,7 @@ import {
 	watch,
 	onBeforeUnmount,
 } from 'vue';
+import { useImageStore, referencedImages } from '../../store/image.store';
 import { useEditorDraftStore } from '../../store/editor.store';
 import {
 	listRecovery,
@@ -84,13 +85,20 @@ export function useEditorRecovery(options: {
 		const kind = options.kind();
 		const working = kind === 'article' && draft.workingDraft.active ? draft.workingDraft : null;
 		const document = kind === 'article' ? (working?.document ?? draft.article.document) : null;
+		const templateContent = cleanArticleHtml(
+			useImageStore().normalize('template', draft.drafts.template),
+		).html;
 		const editable: DraftInput =
 			kind === 'article'
 				? draft.workingSnapshot()
 				: {
 						...draft.workingSnapshot(),
 						name: draft.titles.template,
-						content: cleanArticleHtml(draft.drafts.template).html,
+						content: templateContent,
+						resources: referencedImages(
+							templateContent,
+							useImageStore().template.resources,
+						),
 						title: '',
 						summary: '',
 						author: '',
@@ -131,6 +139,7 @@ export function useEditorRecovery(options: {
 			sessionId,
 			kind,
 			editable,
+			pendingImages: useImageStore().pending(kind, draft.drafts[kind]),
 			target,
 			baseline,
 			documentKey: target ? `${target.type}:${target.id}` : `new:${kind}`,
@@ -355,19 +364,18 @@ export function useEditorRecovery(options: {
 						protection + ' 已恢复本机内容并暂停普通写入，请重新打开核对或另存为副本。';
 				}
 			}
-			const html = new DOMParser().parseFromString(snapshot.editable.content, 'text/html');
-			let missingImage = false;
-			for (const image of html.querySelectorAll('img')) {
-				if (!/^(https?:|data:)/i.test(image.getAttribute('src') ?? '')) {
-					image.replaceWith(html.createTextNode('[图片未恢复，请重新选择本地文件]'));
-					missingImage = true;
-				}
-			}
+			const restored = useImageStore().recover(
+				snapshot.kind,
+				snapshot.editable.content,
+				snapshot.editable.resources,
+				snapshot.pendingImages ?? [],
+			);
 			draft.titles[snapshot.kind] = snapshot.editable.name;
-			draft.update(snapshot.kind, cleanArticleHtml(html.body.innerHTML).html);
+			draft.update(snapshot.kind, cleanArticleHtml(restored.html).html);
 			message.value =
 				'已恢复本机快照，尚未保存到服务器。' +
-				(missingImage ? ' 临时图片字节尚未接入恢复，请重新选择本地文件。' : '');
+				(restored.missing ? ' 部分图片字节无法恢复，请重新选择本地文件。' : '') +
+				(snapshot.pendingImages?.length ? ' 待上传图片文件已恢复，请重试上传。' : '');
 			pending.value = null;
 			selected.value = null;
 			if (!(await flush())) {

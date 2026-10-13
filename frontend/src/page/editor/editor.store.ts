@@ -11,6 +11,7 @@ import {
 	onBeforeRouteUpdate,
 } from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
+import { useImageStore } from '../../store/image.store';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
 import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
@@ -318,6 +319,22 @@ export function useEditorPage() {
 		loadEpoch++;
 		dismissDraftSuccess();
 	});
+	async function prepareImages(generation: number, epoch: number) {
+		const images = useImageStore();
+		await images.wait('article', () => {
+			return draft.drafts.article;
+		});
+		if (
+			disposed ||
+			generation !== draft.article.generation ||
+			epoch !== loadEpoch ||
+			kind.value !== 'article'
+		) {
+			throw new Error('文档已切换，保存已取消。');
+		}
+		draft.update('article', images.normalize('article', draft.drafts.article));
+		images.validate('article', draft.drafts.article);
+	}
 	async function persist(asCopy: boolean) {
 		if (
 			kind.value !== 'article' ||
@@ -369,6 +386,7 @@ export function useEditorPage() {
 					'草稿修订已变化，请重新打开核对，或另存为副本。当前内容已保留。',
 				);
 			}
+			await prepareImages(generation, epoch);
 			const original = draft.articleSnapshot();
 			const sent = asCopy
 				? { ...original, name: (original.name || '未命名文章').slice(0, 117) + ' 副本' }
@@ -443,13 +461,14 @@ export function useEditorPage() {
 		) {
 			return;
 		}
-		const sent = draft.workingSnapshot();
 		const generation = draft.article.generation;
 		const epoch = loadEpoch;
 		draft.workingDraft.saving = true;
 		draft.workingDraft.message = '';
 		dismissDraftSuccess();
 		try {
+			await prepareImages(generation, epoch);
+			const sent = draft.workingSnapshot();
 			let previous = draft.workingDraft.active ? draft.workingDraft.document : null;
 			const source = !draft.workingDraft.active ? draft.article.document : null;
 			if (source) {
@@ -533,6 +552,10 @@ export function useEditorPage() {
 		automatic = false,
 	) {
 		try {
+			await prepareImages(generation, epoch);
+			const images = useImageStore();
+			const content = images.normalize('article', sent.content);
+			sent = { ...sent, content, resources: images.validate('article', content) };
 			const saved = await saveDraft(sent, previous, overwrite);
 			if (
 				draft.acceptWorkingSave(saved, sent, generation) &&

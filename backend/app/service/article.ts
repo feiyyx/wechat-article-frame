@@ -34,7 +34,14 @@ export default class ArticleService extends Service {
 			return repository.rename(id, name, revision);
 		});
 	}
-	async duplicate(id: string, revision: number, normalize: (content: string) => string) {
+	async duplicate(
+		id: string,
+		revision: number,
+		normalize: (
+			content: string,
+			resources: ArticleInput['resources'],
+		) => string | Promise<string>,
+	) {
 		return this.storage((repository) => {
 			return repository.duplicate(id, revision, normalize);
 		});
@@ -53,7 +60,10 @@ export default class ArticleService extends Service {
 		id: string,
 		input: ArticleInput,
 		revision: number,
-		normalize: (content: string) => string,
+		normalize: (
+			content: string,
+			resources: ArticleInput['resources'],
+		) => string | Promise<string>,
 	) {
 		return this.storage((repository) => {
 			return repository.update(id, input, revision, normalize);

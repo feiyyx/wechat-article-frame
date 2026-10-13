@@ -1,14 +1,21 @@
-import { defineComponent, nextTick } from 'vue';
+import { defineComponent, nextTick, type PropType } from 'vue';
 import TinyEditor from '@tinymce/tinymce-vue';
 import type { Editor } from 'tinymce';
 import UiNotice from '../ui/notice';
 import { editorAssetRoot } from './editor-options';
 import { useRichTextEditor } from './rich-text-editor.store';
 import ArticleCopy from './article-copy';
+import { useEditorImages } from './editor-images.store';
+import type { ImageKind } from '../../store/image.store';
+import UiButton from '../ui/button';
 
 export default defineComponent({
 	name: 'RichTextEditor',
-	props: { modelValue: { type: String, default: '' }, readonly: Boolean },
+	props: {
+		modelValue: { type: String, default: '' },
+		readonly: Boolean,
+		imageKind: String as PropType<ImageKind>,
+	},
 	emits: {
 		'update:modelValue': (_html: string) => {
 			return true;
@@ -21,6 +28,22 @@ export default defineComponent({
 		},
 	},
 	setup(props, { emit }) {
+		const images = props.imageKind
+			? useEditorImages(
+					() => {
+						return props.imageKind ?? 'article';
+					},
+					() => {
+						return props.modelValue;
+					},
+					(html) => {
+						return emit('update:modelValue', html);
+					},
+					() => {
+						return props.readonly;
+					},
+				)
+			: undefined;
 		const state = useRichTextEditor(
 			() => {
 				return props.modelValue;
@@ -29,11 +52,13 @@ export default defineComponent({
 				return emit('update:modelValue', html);
 			},
 			(editor) => {
+				images?.bind(editor);
 				return emit('ready', editor);
 			},
 			(message) => {
 				return emit('error', message);
 			},
+			images?.hooks,
 		);
 		return () => {
 			return (
@@ -78,6 +103,80 @@ export default defineComponent({
 					</p>
 					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
 					<ArticleCopy state={state.copy} />
+					{images && (
+						<section class="editor-images" aria-label="本地图片">
+							<div class="editor-images__controls">
+								<UiButton
+									disabled={props.readonly || state.loading.value}
+									onClick={() => {
+										return images.choose();
+									}}
+								>
+									选择本地图片
+								</UiButton>
+								<input
+									ref={images.input}
+									type="file"
+									accept="image/jpeg,image/png,image/webp,image/gif"
+									hidden
+									aria-label="选择图片文件"
+									onChange={images.selected}
+								/>
+								<label>
+									<input
+										type="checkbox"
+										checked={images.lossless.value}
+										disabled={props.readonly}
+										onChange={(event) => {
+											images.lossless.value = (
+												event.target as HTMLInputElement
+											).checked;
+										}}
+									/>{' '}
+									保真模式（截图 / 文字）
+								</label>
+							</div>
+							<p class="editor-footnote">
+								支持 JPEG、PNG、WebP、GIF，选择上限 20
+								MiB。选中图片可调整宽度、对齐或删除；工具栏图片按钮可输入图片地址。
+							</p>
+							{images.error.value && (
+								<UiNotice tone="error" message={images.error.value} />
+							)}
+							{images.visible.value.length > 0 && (
+								<ul class="editor-images__tasks" aria-live="polite">
+									{images.visible.value.map((task) => {
+										return (
+											<li key={task.id}>
+												<span>
+													{task.name}：
+													{
+														{
+															compressing: '压缩中…',
+															uploading: '上传中…',
+															success: '图片已上传。',
+															failed: '上传失败。',
+														}[task.status]
+													}{' '}
+													{task.note}
+												</span>
+												{task.status === 'failed' && (
+													<UiButton
+														disabled={props.readonly}
+														onClick={() => {
+															return images.retry(task);
+														}}
+													>
+														重试图片
+													</UiButton>
+												)}
+											</li>
+										);
+									})}
+								</ul>
+							)}
+						</section>
+					)}
 					<TinyEditor
 						init={state.init}
 						licenseKey="gpl"

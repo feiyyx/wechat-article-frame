@@ -8,20 +8,30 @@ import type ArticleService from '../app/service/article';
 import type DraftController from '../app/controller/draft';
 import type DraftBusiness from '../app/business/draft';
 import type DraftService from '../app/service/draft';
+import type ImageController from '../app/controller/image';
+import type ImageBusiness from '../app/business/image';
+import type ImageService from '../app/service/image';
 
 declare module 'egg' {
 	interface IController {
+		image: ImageController;
 		draft: DraftController;
 		article: ArticleController;
 		health: HealthController;
 	}
 	interface IService {
+		image: ImageService;
 		draft: DraftService;
 		article: ArticleService;
 		runtime: RuntimeService;
 	}
 	interface Context {
-		business: { health: HealthBusiness; article: ArticleBusiness; draft: DraftBusiness };
+		business: {
+			health: HealthBusiness;
+			article: ArticleBusiness;
+			draft: DraftBusiness;
+			image: ImageBusiness;
+		};
 	}
 	interface EggAppConfig {
 		storage: { directory: string };

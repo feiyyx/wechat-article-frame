@@ -45,7 +45,7 @@ export default class DraftService extends Service {
 		id: string,
 		input: DraftInput,
 		revision: number,
-		normalize: (content: string) => string,
+		normalize: (content: string) => string | Promise<string>,
 	) {
 		return this.storage((repository) => {
 			return repository.overwrite(id, input, revision, normalize);
@@ -55,7 +55,7 @@ export default class DraftService extends Service {
 		id: string,
 		input: DraftInput,
 		revision: number,
-		normalize: (content: string) => string,
+		normalize: (content: string) => string | Promise<string>,
 	) {
 		return this.storage((repository) => {
 			return repository.update(id, input, revision, normalize);

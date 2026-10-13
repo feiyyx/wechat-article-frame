@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { articleStyleVersion } from './article-style';
+import { imageResourcesSchema } from './image-resource';
 
 export const articleFormatVersion = 1;
 export const articleMaxFileBytes = 8 * 1024 * 1024;
@@ -19,8 +20,7 @@ export const articleInputSchema = z
 		content: z.string().max(2_000_000, '文章正文过大，请缩小后重试。'),
 		styleVersion: z.literal(articleStyleVersion),
 		status: z.literal('draft'),
-		// C14 will add validated persistent image descriptors; C10 cannot accept them yet.
-		resources: z.array(z.never()).max(0),
+		resources: imageResourcesSchema,
 	})
 	.strict();
 export const articleUpdateSchema = articleInputSchema.extend({ revision });

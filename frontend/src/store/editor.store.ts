@@ -16,6 +16,7 @@ import { draftInput } from '../../../backend/app/lib/draft-fields';
 import { articleStyleVersion } from '../../../backend/app/lib/article-style';
 import { cleanArticleHtml } from '../component/editor/sanitize-html';
 import { normalizeImportedHtml } from '../component/editor/normalize-html';
+import { useImageStore, referencedImages } from './image.store';
 
 function emptyMetadata() {
 	return {
@@ -253,6 +254,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		openWorkingDraft(document: DraftDocument) {
 			this.article.generation++;
+			useImageStore().reset('article', String(this.article.generation));
 			this.article.document = null;
 			this.article.baseline = null;
 			this.article.draftState = null;
@@ -268,6 +270,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			};
 			this.titles.article = document.name;
 			this.drafts.article = document.content;
+			useImageStore().article.resources = [
+				...new Map(
+					[...useImageStore().article.resources, ...document.resources].map(
+						(resource) => {
+							return [resource.id, resource];
+						},
+					),
+				).values(),
+			];
 			this.workingDraft = {
 				...workingState(),
 				saving: Boolean(this.workingDraft?.saving),
@@ -306,6 +317,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			if (unchanged) {
 				this.titles.article = document.name;
 				this.drafts.article = document.content;
+				useImageStore().article.resources = [
+					...new Map(
+						[...useImageStore().article.resources, ...document.resources].map(
+							(resource) => {
+								return [resource.id, resource];
+							},
+						),
+					).values(),
+				];
 				this.article.metadata = {
 					title: document.title,
 					summary: document.summary,
@@ -335,7 +355,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			}
 		},
 		update(kind: 'article' | 'template', html: string) {
-			this.drafts[kind] = html;
+			this.drafts[kind] = useImageStore().normalize(kind, html);
 		},
 		articleSnapshot(): ArticleInput {
 			return canonical({
@@ -343,10 +363,13 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				type: 'article',
 				name: this.titles.article,
 				...this.article.metadata,
-				content: this.drafts.article,
+				content: useImageStore().normalize('article', this.drafts.article),
 				styleVersion: articleStyleVersion,
 				status: 'draft',
-				resources: [],
+				resources: referencedImages(
+					useImageStore().normalize('article', this.drafts.article),
+					useImageStore().article.resources,
+				),
 			});
 		},
 		articleEditingFingerprint(): string {
@@ -401,6 +424,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.resetWorkingDraft();
 			this.article.draftState = 'draftState' in document ? document.draftState : null;
 			this.article.generation++;
+			useImageStore().reset('article', String(this.article.generation));
 			if ('draftState' in document) {
 				const { draftState, ...stored } = document;
 				this.article.document = stored;
@@ -411,6 +435,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.baseline = canonical(articleInput(document));
 			this.titles.article = document.name;
 			this.drafts.article = document.content;
+			useImageStore().article.resources = [
+				...new Map(
+					[...useImageStore().article.resources, ...document.resources].map(
+						(resource) => {
+							return [resource.id, resource];
+						},
+					),
+				).values(),
+			];
 			this.article.metadata = {
 				title: document.title,
 				summary: document.summary,
@@ -425,6 +458,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		newArticle() {
 			this.resetWorkingDraft();
 			this.article.generation++;
+			useImageStore().reset('article', String(this.article.generation));
 			this.article.document = null;
 			this.article.draftState = null;
 			this.article.baseline = null;
@@ -440,6 +474,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.newArticle();
 			this.titles.article = (document.name || '未命名文章').slice(0, 117) + ' 副本';
 			this.drafts.article = document.content;
+			useImageStore().article.resources = [
+				...new Map(
+					[...useImageStore().article.resources, ...document.resources].map(
+						(resource) => {
+							return [resource.id, resource];
+						},
+					),
+				).values(),
+			];
 			this.article.metadata = {
 				title: document.title,
 				summary: document.summary,
@@ -463,6 +506,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			if (unchanged) {
 				this.titles.article = document.name;
 				this.drafts.article = document.content;
+				useImageStore().article.resources = [
+					...new Map(
+						[...useImageStore().article.resources, ...document.resources].map(
+							(resource) => {
+								return [resource.id, resource];
+							},
+						),
+					).values(),
+				];
 				this.article.metadata = {
 					title: document.title,
 					summary: document.summary,

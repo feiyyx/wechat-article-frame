@@ -79,12 +79,7 @@ export async function requestDocument<T>(
 	}
 }
 
-export async function writeDocument(
-	path: string,
-	method: string,
-	body: unknown,
-	signal: AbortSignal,
-) {
+export async function csrfToken(signal: AbortSignal): Promise<string> {
 	const session = await readResponse(
 		await fetch('/api/csrf-token', {
 			signal,
@@ -102,6 +97,15 @@ export async function writeDocument(
 	) {
 		throw new DocumentRequestError('INVALID_RESPONSE', '请求校验信息无法读取，请重试。');
 	}
+	return session.token;
+}
+export async function writeDocument(
+	path: string,
+	method: string,
+	body: unknown,
+	signal: AbortSignal,
+) {
+	const token = await csrfToken(signal);
 	return readResponse(
 		await fetch(path, {
 			method,
@@ -110,7 +114,7 @@ export async function writeDocument(
 			headers: {
 				'Content-Type': 'application/json',
 				Accept: 'application/json',
-				'x-csrf-token': session.token,
+				'x-csrf-token': token,
 			},
 			body: JSON.stringify(body),
 		}),

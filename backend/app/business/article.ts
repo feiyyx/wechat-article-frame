@@ -12,16 +12,20 @@ export default class ArticleBusiness extends Service {
 		return articleMetadata(await this.service.article.rename(id, name, revision));
 	}
 	async duplicate(id: string, revision: number) {
-		return this.service.article.duplicate(id, revision, persistentArticleContent);
+		return this.service.article.duplicate(id, revision, async (content, resources) => {
+			await this.service.image.validate(resources);
+			return persistentArticleContent(content, resources);
+		});
 	}
 	async setDeleted(id: string, revision: number, deleted: boolean) {
 		return articleMetadata(await this.service.article.setDeleted(id, revision, deleted));
 	}
 	async create(input: ArticleInput) {
+		await this.service.image.validate(input.resources);
 		const now = new Date().toISOString();
 		return this.service.article.create({
 			...input,
-			content: persistentArticleContent(input.content),
+			content: persistentArticleContent(input.content, input.resources),
 			id: randomUUID(),
 			deletedAt: null,
 			createdAt: now,
@@ -31,9 +35,15 @@ export default class ArticleBusiness extends Service {
 	}
 	async read(id: string, deleted = false) {
 		const document = await this.service.article.read(id, deleted);
-		return { ...document, content: persistentArticleContent(document.content) };
+		return {
+			...document,
+			content: persistentArticleContent(document.content, document.resources),
+		};
 	}
 	async update(id: string, input: ArticleInput, revision: number) {
-		return this.service.article.update(id, input, revision, persistentArticleContent);
+		return this.service.article.update(id, input, revision, async (content, resources) => {
+			await this.service.image.validate(resources);
+			return persistentArticleContent(content, resources);
+		});
 	}
 }

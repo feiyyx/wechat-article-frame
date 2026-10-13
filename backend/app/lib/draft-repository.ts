@@ -75,7 +75,7 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 		value: string,
 		input: DraftInput,
 		revision: number,
-		normalize: (content: string) => string,
+		normalize: (content: string) => string | Promise<string>,
 	) {
 		const { sourceArticleId, sourceArticleRevision } = input;
 		if (sourceArticleId === null || sourceArticleRevision === null) {
@@ -94,7 +94,7 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 				sourceArticleId,
 				sourceArticleRevision,
 				async () => {
-					return this.patch(value, input, revision, (_fields, previous) => {
+					return this.patch(value, input, revision, async (_fields, previous) => {
 						if (
 							previous.sourceArticleId !== null &&
 							previous.sourceArticleId !== sourceArticleId
@@ -105,7 +105,7 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 								'不能覆盖另一篇文章的草稿，当前内容已保留。',
 							);
 						}
-						return { ...input, content: normalize(input.content) };
+						return { ...input, content: await normalize(input.content) };
 					});
 				},
 			);
@@ -115,7 +115,7 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 		value: string,
 		input: DraftInput,
 		revision: number,
-		normalize?: (content: string) => string,
+		normalize?: (content: string) => string | Promise<string>,
 	) {
 		const write = () => {
 			return this.patch(value, input, revision, async (_fields, previous) => {
@@ -139,7 +139,10 @@ export class DraftRepository extends DocumentRepository<DraftDocument, DraftInpu
 						);
 					}
 				}
-				return { ...input, content: normalize ? normalize(input.content) : input.content };
+				return {
+					...input,
+					content: normalize ? await normalize(input.content) : input.content,
+				};
 			});
 		};
 		if (input.sourceArticleId === null) {

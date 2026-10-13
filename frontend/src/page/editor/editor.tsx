@@ -429,6 +429,7 @@ export default defineComponent({
 								</details>
 							)}
 							<RichTextEditor
+								imageKind={page.kind.value}
 								readonly={
 									page.loading.value ||
 									!!page.loadError.value ||

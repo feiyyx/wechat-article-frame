@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { draftInputSchema } from '../../../../backend/app/lib/draft-document';
+import { imageLimits } from '../../../../backend/app/lib/image-policy';
 import { articleDocumentSchema } from '../../../../backend/app/lib/article-document';
 
 const targetSchema = articleDocumentSchema
@@ -23,6 +24,26 @@ export const recoverySchema = z
 		documentKey: z.string().max(160),
 		kind: z.enum(['article', 'template']),
 		editable: draftInputSchema,
+		pendingImages: z
+			.array(
+				z
+					.object({
+						id: z.uuid(),
+						src: z.string().max(2048),
+						name: z.string().max(255),
+						lossless: z.boolean(),
+						blob: z.custom<Blob>((value) => {
+							return (
+								value instanceof Blob &&
+								value.size > 0 &&
+								value.size <= imageLimits.inputBytes
+							);
+						}),
+					})
+					.strict(),
+			)
+			.max(200)
+			.default([]),
 		target: targetSchema.nullable(),
 		baseline: draftInputSchema.nullable(),
 		dirty: z.boolean(),
@@ -47,7 +68,9 @@ export const recoverySchema = z
 			ctx.addIssue({ code: 'custom', message: '恢复快照的文档、来源或编辑会话不一致。' });
 		}
 	});
-export type RecoverySnapshot = z.infer<typeof recoverySchema>;
+export type RecoverySnapshot = Omit<z.infer<typeof recoverySchema>, 'pendingImages'> & {
+	pendingImages?: z.infer<typeof recoverySchema>['pendingImages'];
+};
 
 export function parseRecovery(value: unknown): RecoverySnapshot {
 	return recoverySchema.parse(value);

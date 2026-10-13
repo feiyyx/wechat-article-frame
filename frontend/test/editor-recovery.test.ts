@@ -12,6 +12,8 @@ import { IDBObjectStore } from 'fake-indexeddb';
 import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
+import { useImageStore } from '../src/store/image.store';
+import { imageUrl, type ImageResource } from '../../backend/app/lib/image-resource';
 import { readArticle, saveArticle, ArticleRequestError } from '../src/request/article';
 import { readDraft, saveDraft } from '../src/request/draft';
 import {
@@ -156,7 +158,12 @@ async function open(path = '/editor?kind=article') {
 	await router.isReady();
 	wrapper = mount(App, { global: { plugins: [pinia, router] } });
 	await settle();
-	return { view: wrapper, draft, router };
+	return {
+		view: wrapper,
+		draft,
+		router,
+		images: useImageStore(pinia),
+	};
 }
 async function restore(view: VueWrapper) {
 	await view.get('[data-action="restore-recovery"]').trigger('click');
@@ -602,4 +609,141 @@ test('an article recovery is not offered while editing an independent template',
 	const { view, draft } = await open('/editor?kind=template');
 	expect(view.find('[data-action="restore-recovery"]').exists()).toBe(false);
 	expect(draft.titles.template).toBe('');
+});
+
+const recoveredImageId = '00000000-0000-4000-8000-000000000701';
+function recoveredImage(): ImageResource {
+	return {
+		formatVersion: 1,
+		type: 'image',
+		id: recoveredImageId,
+		path: `images/${recoveredImageId}.png`,
+		mime: 'image/png',
+		size: 80,
+		width: 40,
+		height: 30,
+		frames: 1,
+		createdAt: date,
+	};
+}
+function blobBytes(blob: Blob): Promise<number[]> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			resolve(Array.from(new Uint8Array(reader.result as ArrayBuffer)));
+		};
+		reader.onerror = () => {
+			reject(reader.error);
+		};
+		reader.readAsArrayBuffer(blob);
+	});
+}
+function imageUrls() {
+	let counter = 0;
+	Object.defineProperty(URL, 'createObjectURL', {
+		configurable: true,
+		value: jest.fn(() => {
+			return `blob:http://localhost/recovery-${++counter}`;
+		}),
+	});
+	Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: jest.fn() });
+}
+
+test('IndexedDB snapshots clone File bytes and stable image manifests instead of retaining dead URLs alone', async () => {
+	const bytes = [0, 137, 255, 1, 64, 0, 128];
+	const file = new File([new Uint8Array(bytes)], '透明图.png', {
+		type: 'image/png',
+		lastModified: 12345,
+	});
+	const record = snapshot();
+	record.editable.content = `<p><img src="${imageUrl(recoveredImageId)}"><img src="blob:previous-session"></p>`;
+	record.editable.resources = [recoveredImage()];
+	record.pendingImages = [
+		{
+			id: recoveredImageId,
+			src: 'blob:previous-session',
+			name: file.name,
+			lossless: true,
+			blob: file,
+		},
+	];
+	await writeRecovery(record);
+	record.editable.content = '<p>写入后的新输入</p>';
+	const result = await listRecovery();
+	expect(result.issues).toEqual([]);
+	const stored = result.snapshots[0]!;
+	expect(stored.editable.content).toContain('blob:previous-session');
+	expect(stored.editable.resources).toEqual([recoveredImage()]);
+	const persisted = stored.pendingImages![0]!.blob;
+	expect(persisted).not.toBe(file);
+	expect(persisted).toBeInstanceOf(File);
+	expect(persisted.type).toBe('image/png');
+	expect((persisted as File).name).toBe('透明图.png');
+	expect((persisted as File).lastModified).toBe(12345);
+	expect(await blobBytes(persisted)).toEqual(bytes);
+});
+
+test('restoring a pending image recreates its preview URL and checkpoints the original bytes before resolving the old snapshot', async () => {
+	imageUrls();
+	const file = new File([new Uint8Array([137, 0, 255, 13])], '待上传.png', { type: 'image/png' });
+	const record = snapshot();
+	record.editable.content = '<p>尚未上传的正文<img src="blob:closed-session" alt="图片"></p>';
+	record.pendingImages = [
+		{
+			id: recoveredImageId,
+			src: 'blob:closed-session',
+			name: file.name,
+			lossless: false,
+			blob: file,
+		},
+	];
+	await writeRecovery(record);
+	const { view, draft, images } = await open();
+	await restore(view);
+	expect(draft.drafts.article).toContain('尚未上传的正文');
+	expect(draft.drafts.article).not.toContain('blob:closed-session');
+	expect(draft.drafts.article).not.toContain('图片未恢复');
+	const pending = images.pending('article', draft.drafts.article);
+	expect(pending).toHaveLength(1);
+	expect(await blobBytes(pending[0]!.blob)).toEqual([137, 0, 255, 13]);
+	expect(images.article.tasks[0]?.note).toContain('请重试上传');
+	const snapshots = (await listRecovery()).snapshots;
+	const current = snapshots.find((value) => {
+		return value.sessionId !== previousSession;
+	})!;
+	expect(await blobBytes(current.pendingImages![0]!.blob)).toEqual([137, 0, 255, 13]);
+	expect(
+		snapshots.find((value) => {
+			return value.sessionId === previousSession;
+		})?.resolvedAt,
+	).not.toBeNull();
+	expect(saveArticle).not.toHaveBeenCalled();
+});
+
+test('a completed template upload checkpoints the stable manifest even before the editor replaces its preview URL', async () => {
+	imageUrls();
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const { draft, images } = await open('/editor?kind=template');
+	const task = images.add('template', new Blob(['template image']), '模板.png');
+	draft.update('template', `<p>模板正文<img src="${task.src}"></p>`);
+	task.resource = recoveredImage();
+	task.status = 'success';
+	images.template.resources.push(recoveredImage());
+	await settle();
+	await jest.advanceTimersByTimeAsync(1000);
+	await settle();
+	const stored = (await listRecovery()).snapshots.find((value) => {
+		return value.kind === 'template';
+	})!;
+	expect(stored.editable.content).toContain(imageUrl(recoveredImageId));
+	expect(stored.editable.resources).toEqual([recoveredImage()]);
+	expect(stored.pendingImages).toEqual([]);
+	const restored = images.recover(
+		'template',
+		stored.editable.content,
+		stored.editable.resources,
+		stored.pendingImages ?? [],
+	);
+	expect(restored.missing).toBe(false);
+	expect(restored.html).toContain(imageUrl(recoveredImageId));
 });

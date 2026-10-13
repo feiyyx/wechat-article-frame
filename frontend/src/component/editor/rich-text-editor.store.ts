@@ -1,5 +1,10 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import type { Editor } from 'tinymce';
+import {
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	watch,
+} from 'vue';
+import type { Editor, RawEditorOptions } from 'tinymce';
 import { createEditorOptions } from './editor-options';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
 import { useArticleCopy } from './article-copy.store';
@@ -10,7 +15,7 @@ const noticeMessages: Record<HtmlNotice, string> = {
 	layout: '复杂布局已改为普通顺序阅读，文字、链接和可用图片会保留；非法标题嵌套会改为普通块。',
 	table: '复杂表格已转为逐行正文，合并单元格布局不保留。',
 	'temporary-image':
-		'检测到剪贴板或临时图片；当前可显示的图片还未持久化，刷新或换设备后可能不可用，图片上传将在后续开放。',
+		'检测到临时图片，请确认图片上传状态。未接管的粘贴图片请通过“选择本地图片”重新添加后保存。',
 	'missing-image': '不可用的图片地址已移除并保留图片说明；请重新添加可访问的图片地址。',
 };
 
@@ -19,10 +24,23 @@ export function useRichTextEditor(
 	publish: (html: string) => void,
 	reportReady: (editor: Editor) => void,
 	reportError: (message: string) => void,
+	imageHooks?: Partial<RawEditorOptions>,
 ) {
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
 	const pasteMessage = ref('');
+	watch(currentHtml, (html) => {
+		const temporary = Array.from(
+			new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img'),
+		).some((image) => {
+			return /^(blob:|data:)/i.test(image.getAttribute('src') ?? '');
+		});
+		if (!temporary) {
+			pasteMessage.value = pasteMessage.value
+				.replace(noticeMessages['temporary-image'], '')
+				.trim();
+		}
+	});
 	const copy = useArticleCopy(currentHtml);
 	const init = createEditorOptions(
 		() => {
@@ -51,6 +69,13 @@ export function useRichTextEditor(
 		},
 		copy.receive,
 	);
+	const setup = init.setup;
+	Object.assign(init, imageHooks, {
+		setup: (editor: Editor) => {
+			setup?.(editor);
+			imageHooks?.setup?.(editor);
+		},
+	});
 	const loading = ref(true);
 	const error = ref('');
 	let timeout: ReturnType<typeof setTimeout> | undefined;
