@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { imageResourceSchema, imageUrl } from '../../../backend/app/lib/image-resource';
+import {
+	imageIdSchema,
+	imageResourceSchema,
+	imageUrl,
+} from '../../../backend/app/lib/image-resource';
 import { readResponse, requestDocument, csrfToken } from './document';
 
 const uploadedSchema = z
@@ -8,7 +12,7 @@ const uploadedSchema = z
 	.refine((value) => {
 		return value.url === imageUrl(value.resource.id);
 	});
-export async function uploadImage(blob: Blob) {
+export async function uploadImage(blob: Blob, externalSignal?: AbortSignal) {
 	return requestDocument(
 		async (signal) => {
 			const token = await csrfToken(signal);
@@ -27,7 +31,28 @@ export async function uploadImage(blob: Blob) {
 			);
 		},
 		uploadedSchema,
-		undefined,
+		externalSignal,
+		'图片',
+	);
+}
+
+export async function readImageResource(id: string, externalSignal?: AbortSignal) {
+	const expected = imageIdSchema.parse(id);
+	return requestDocument(
+		async (signal) => {
+			return readResponse(
+				await fetch(`${imageUrl(expected)}/metadata`, {
+					signal,
+					credentials: 'same-origin',
+					cache: 'no-store',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		imageResourceSchema.refine((resource) => {
+			return resource.id === expected;
+		}),
+		externalSignal,
 		'图片',
 	);
 }

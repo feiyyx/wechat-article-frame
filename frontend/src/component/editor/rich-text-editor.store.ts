@@ -4,8 +4,8 @@ import {
 	ref,
 	watch,
 } from 'vue';
-import type { Editor, RawEditorOptions } from 'tinymce';
-import { createEditorOptions } from './editor-options';
+import type { Editor } from 'tinymce';
+import { createEditorOptions, type ImageEditorHooks } from './editor-options';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
 import { useArticleCopy } from './article-copy.store';
 
@@ -14,8 +14,7 @@ const noticeMessages: Record<HtmlNotice, string> = {
 	styles: '外部样式表、类名和不支持的样式已移除，文字与支持的格式会保留。',
 	layout: '复杂布局已改为普通顺序阅读，文字、链接和可用图片会保留；非法标题嵌套会改为普通块。',
 	table: '复杂表格已转为逐行正文，合并单元格布局不保留。',
-	'temporary-image':
-		'检测到临时图片，请确认图片上传状态。未接管的粘贴图片请通过“选择本地图片”重新添加后保存。',
+	'temporary-image': '图片正在自动接管，请查看图片处理状态；失败时可重试或选择本地文件。',
 	'missing-image': '不可用的图片地址已移除并保留图片说明；请重新添加可访问的图片地址。',
 };
 
@@ -24,7 +23,7 @@ export function useRichTextEditor(
 	publish: (html: string) => void,
 	reportReady: (editor: Editor) => void,
 	reportError: (message: string) => void,
-	imageHooks?: Partial<RawEditorOptions>,
+	imageHooks?: ImageEditorHooks,
 ) {
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
@@ -68,9 +67,15 @@ export function useRichTextEditor(
 				.join(' ');
 		},
 		copy.receive,
+		imageHooks,
 	);
 	const setup = init.setup;
-	Object.assign(init, imageHooks, {
+	const {
+		preparePaste: _preparePaste,
+		prepareContent: _prepareContent,
+		...options
+	} = imageHooks ?? {};
+	Object.assign(init, options, {
 		setup: (editor: Editor) => {
 			setup?.(editor);
 			imageHooks?.setup?.(editor);

@@ -4,7 +4,10 @@ import {
 	ref,
 	watch,
 } from 'vue';
-import type { Editor, RawEditorOptions } from 'tinymce';
+import type { Editor } from 'tinymce';
+import type { ImageEditorHooks } from './editor-options';
+import { useImageTakeover, type ImageImport } from './image-takeover.store';
+import { observePreviewImages } from '../preview/preview-images';
 import { useImageStore, type ImageKind, type ImageTask } from '../../store/image.store';
 import { imageLimits, imageUrl } from '../../../../backend/app/lib/image-policy';
 
@@ -22,6 +25,31 @@ export function useEditorImages(
 	let picker: ((url: string, metadata: { alt: string }) => void) | undefined;
 	let pickerContext = images[kind()];
 	let disposed = false;
+	let clipboardFiles: File[] = [];
+	let replacement: { image: HTMLImageElement; source: string } | undefined;
+	let fallback: ReturnType<typeof observePreviewImages> | undefined;
+	const takeover = useImageTakeover(
+		kind,
+		() => {
+			return editor?.initialized ? editor.getBody() : undefined;
+		},
+		() => {
+			if (editor?.initialized && !editor.removed) {
+				const content = editor.getContent();
+				if (content === html()) {
+					return;
+				}
+				updateHistory();
+				editor.undoManager.ignore(() => {
+					publish(content);
+					editor!.dispatch('change');
+				});
+			}
+		},
+		() => {
+			return lossless.value;
+		},
+	);
 	const visible = computed(() => {
 		const sources = new Set(
 			Array.from(
@@ -37,10 +65,24 @@ export function useEditorImages(
 			);
 		});
 	});
+	function updateHistory() {
+		for (const level of editor?.undoManager.data ?? []) {
+			if (level.type === 'complete') {
+				level.content = images.normalize(kind(), level.content);
+			} else {
+				level.fragments = level.fragments.map((fragment) => {
+					return images.normalize(kind(), fragment);
+				});
+			}
+		}
+	}
 	function refresh() {
 		if (!editor?.initialized || editor.removed || disposed) {
 			return;
 		}
+		updateHistory();
+		takeover.scan();
+		fallback?.refresh();
 		let changed = false;
 		editor.undoManager.ignore(() => {
 			for (const image of editor!.getBody().querySelectorAll('img')) {
@@ -55,9 +97,11 @@ export function useEditorImages(
 			}
 		});
 		if (changed) {
-			publish(editor.getContent());
-			editor.nodeChanged();
-			editor.dispatch('change');
+			editor.undoManager.ignore(() => {
+				publish(editor!.getContent());
+				editor!.nodeChanged();
+				editor!.dispatch('change');
+			});
 		}
 	}
 	watch(
@@ -78,9 +122,25 @@ export function useEditorImages(
 		if (readonly() || !editor?.initialized) {
 			return;
 		}
+		if (!callback) {
+			replacement = undefined;
+		}
 		picker = callback;
 		pickerContext = images[kind()];
 		input.value?.click();
+	}
+	function replaceImage(image: HTMLImageElement) {
+		if (readonly() || !editor?.getBody().contains(image)) {
+			return;
+		}
+		choose();
+		replacement = { image, source: image.getAttribute('src') ?? '' };
+	}
+	function replaceSource(job: ImageImport) {
+		const image = takeover.present(job)[0];
+		if (image) {
+			replaceImage(image);
+		}
 	}
 	async function retry(task: ImageTask) {
 		try {
@@ -109,8 +169,24 @@ export function useEditorImages(
 			error.value = '所选图片须为 1 字节～20 MiB，请选择更小的文件。';
 			return;
 		}
+		if (
+			replacement &&
+			(!editor.getBody().contains(replacement.image) ||
+				replacement.image.getAttribute('src') !== replacement.source)
+		) {
+			replacement = undefined;
+			return;
+		}
 		const task = images.add(kind(), file, file.name.slice(0, 255), lossless.value);
-		if (picker) {
+		if (replacement) {
+			const image = replacement.image;
+			editor.undoManager.transact(() => {
+				editor!.dom.setAttrib(image, 'src', task.src);
+				editor!.dom.setAttrib(image, 'data-mce-src', task.src);
+			});
+			replacement = undefined;
+			publish(editor.getContent());
+		} else if (picker) {
 			picker(task.src, { alt: task.name });
 			picker = undefined;
 		} else {
@@ -125,21 +201,21 @@ export function useEditorImages(
 		}
 		void retry(task);
 	}
-	const hooks: Pick<
-		RawEditorOptions,
-		| 'file_picker_types'
-		| 'file_picker_callback'
-		| 'images_upload_handler'
-		| 'image_uploadtab'
-		| 'setup'
-	> = {
+	const hooks: ImageEditorHooks = {
 		setup: bind,
+		automatic_uploads: true,
+		prepareContent: takeover.prepareContent,
+		preparePaste: (html) => {
+			const files = clipboardFiles;
+			clipboardFiles = [];
+			return takeover.preparePaste(html, files);
+		},
 		file_picker_types: 'image',
 		file_picker_callback: (callback) => {
 			return choose(callback);
 		},
 		// One local picker owns uploads. This hook also supports TinyMCE's Blob flow,
-		// without enabling automatic paste takeover (C15).
+		// pasted bytes are owned by the same processing pipeline.
 		images_upload_handler: async (blobInfo) => {
 			const task =
 				images[kind()].tasks.find((value) => {
@@ -161,31 +237,96 @@ export function useEditorImages(
 			return;
 		}
 		editor = value;
-		// TinyMCE scans even with automatic_uploads=false and otherwise creates a
-		// second Blob URL, then serializes it as data:. Keep managed files in our
-		// single pipeline so their recovery bytes and replacement source stay paired.
+		// Our pipeline owns data/Blob replacement, including undo/redo and slow reads.
 		const filter = () => {
-			value.editorUpload.addFilter((image) => {
-				return !images[kind()].tasks.some((task) => {
-					return task.src === image.getAttribute('src');
-				});
+			value.editorUpload.addFilter(() => {
+				return false;
 			});
+			value.serializer?.addTempAttr('data-wf-image-failed');
 		};
 		if (value.editorUpload) {
 			filter();
 		} else {
 			value.on('PreInit', filter);
 		}
+		value.on(
+			'paste',
+			(event) => {
+				if (readonly() || disposed) {
+					return;
+				}
+				const transfer = event.clipboardData;
+				const files = Array.from(transfer?.files ?? []);
+				clipboardFiles = (
+					files.length
+						? files
+						: Array.from(transfer?.items ?? [])
+								.map((item) => {
+									return item.kind === 'file' ? item.getAsFile() : null;
+								})
+								.filter((file): file is File => {
+									return Boolean(file);
+								})
+				).filter((file) => {
+					return file.type.startsWith('image/');
+				});
+				if (
+					clipboardFiles.length &&
+					!transfer?.getData('text/html') &&
+					!transfer?.getData('text/plain')?.trim()
+				) {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					const html: string[] = [];
+					for (const file of clipboardFiles) {
+						if (!file.size || file.size > imageLimits.inputBytes) {
+							error.value = '剪贴板图片须为 1 字节～20 MiB，请选择合规本地文件。';
+							continue;
+						}
+						const task = images.add(
+							kind(),
+							file,
+							file.name || '粘贴图片',
+							lossless.value,
+						);
+						const image = document.createElement('img');
+						image.src = task.src;
+						image.alt = task.name;
+						image.style.maxWidth = '100%';
+						html.push(image.outerHTML);
+					}
+					clipboardFiles = [];
+					if (html.length) {
+						value.undoManager.transact(() => {
+							return value.insertContent(html.join(''));
+						});
+						publish(value.getContent());
+						queueMicrotask(refresh);
+					}
+				}
+			},
+			true,
+		);
+		value.on('init', () => {
+			fallback = observePreviewImages(value.getBody(), {
+				editor: true,
+				replace: replaceImage,
+			});
+			queueMicrotask(refresh);
+		});
 		editor.on('SetContent undo redo', () => {
 			return queueMicrotask(refresh);
 		});
 	}
 	onBeforeUnmount(() => {
 		disposed = true;
+		fallback?.release();
 		editor = undefined;
 	});
 	return {
 		images,
+		takeover,
+		replaceSource,
 		lossless,
 		error,
 		input,

@@ -12,6 +12,7 @@ import {
 } from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { useImageStore } from '../../store/image.store';
+import { waitImageImports, hasImageImports } from '../../component/editor/image-imports';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
 import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
@@ -321,9 +322,13 @@ export function useEditorPage() {
 	});
 	async function prepareImages(generation: number, epoch: number) {
 		const images = useImageStore();
-		await images.wait('article', () => {
-			return draft.drafts.article;
-		});
+		const context = images.article;
+		do {
+			await waitImageImports(context);
+			await images.wait('article', () => {
+				return draft.drafts.article;
+			});
+		} while (hasImageImports(context));
 		if (
 			disposed ||
 			generation !== draft.article.generation ||

@@ -9,6 +9,7 @@ import { sanitizePreviewHtml } from './preview-document';
 import { useArticleCopy } from '../editor/article-copy.store';
 import { selectedArticleHtml } from '../editor/article-output';
 import { copyEventBody } from '../editor/copy-clipboard';
+import { observePreviewImages } from './preview-images';
 
 export interface PreviewContent {
 	html: string;
@@ -30,6 +31,9 @@ export function usePhonePreview(props: PreviewContent) {
 	let fitRequest: number | undefined;
 	let disposed = false;
 	let releaseDocument: (() => void) | undefined;
+	let renderedBody: HTMLElement | undefined;
+	let renderedHtml = '';
+	let images: ReturnType<typeof observePreviewImages> | undefined;
 
 	function fit() {
 		if (stage.value?.clientWidth) {
@@ -38,14 +42,19 @@ export function usePhonePreview(props: PreviewContent) {
 	}
 	function updateDocument() {
 		const doc = frame.value?.contentDocument;
-		const body = doc?.querySelector('.article-body');
+		const body = doc?.querySelector<HTMLElement>('.article-body');
 		if (disposed || !body) {
 			return;
 		}
 		// Only the article body changes; iframe, reading container and scroll offset stay intact.
 		const html = sanitizePreviewHtml(props.html);
-		if (body.innerHTML !== html) {
+		if (renderedBody !== body || renderedHtml !== html) {
+			images?.release();
+			images = observePreviewImages(body);
 			body.innerHTML = html;
+			renderedBody = body;
+			renderedHtml = html;
+			images.refresh();
 		}
 		const fields: readonly [string, string][] = [
 			['.article-title', props.title],
@@ -124,6 +133,7 @@ export function usePhonePreview(props: PreviewContent) {
 	onBeforeUnmount(() => {
 		disposed = true;
 		releaseDocument?.();
+		images?.release();
 		observer?.disconnect();
 		if (fitRequest !== undefined) {
 			cancelAnimationFrame(fitRequest);

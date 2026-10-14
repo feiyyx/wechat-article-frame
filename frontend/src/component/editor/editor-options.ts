@@ -8,6 +8,10 @@ import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
 import { registerEditorCopy, type CopyResult } from './copy-clipboard';
 
 export type PasteReport = { source?: ClipboardInfo['source']; notices: HtmlNotice[] };
+export interface ImageEditorHooks extends Partial<RawEditorOptions> {
+	preparePaste?: (html: string) => string;
+	prepareContent?: (html: string) => string;
+}
 
 function replacesWholeBlock(editor: Editor): boolean {
 	const range = editor.selection.getRng();
@@ -36,6 +40,7 @@ export function createEditorOptions(
 	},
 	reportCopy = (_result: CopyResult) => {
 	},
+	images?: ImageEditorHooks,
 ): RawEditorOptions {
 	let clipboard: ClipboardInfo | undefined;
 	return {
@@ -70,7 +75,7 @@ export function createEditorOptions(
 		paste_webkit_styles: 'all',
 		paste_preprocess: (editor, event) => {
 			const cleaned = cleanArticleHtml(
-				normalizePastedHtml(event.content, {
+				normalizePastedHtml(images?.preparePaste?.(event.content) ?? event.content, {
 					preserveBackground: preservePasteBackground(),
 					internal: event.internal,
 					recognizeWechatTitle: recognizeWechatTitle(),
@@ -104,6 +109,22 @@ export function createEditorOptions(
 				true,
 			);
 			editor.on('BeforeSetContent', (event) => {
+				// Raw undo levels already passed insertion sanitization. Preserve their
+				// TinyMCE cache attributes so keyup does not see a false new edit and
+				// discard the remaining redo levels. Unmatched raw input is still cleaned.
+				if (
+					event.format === 'raw' &&
+					editor.undoManager?.data?.some((level) => {
+						return (
+							(level.type === 'complete'
+								? level.content
+								: level.fragments.join('')) === event.content
+						);
+					})
+				) {
+					event.content = images?.prepareContent?.(event.content) ?? event.content;
+					return;
+				}
 				// TinyMCE uses this exact marker-only fragment while splitting an invalid
 				// insertion context. Clipboard HTML was cleaned before it was generated.
 				// Never preserve markers in document loads or arbitrary incoming HTML.
@@ -122,7 +143,7 @@ export function createEditorOptions(
 							standalone: !event.selection,
 						}),
 					);
-					event.content = cleaned.html;
+					event.content = images?.prepareContent?.(cleaned.html) ?? cleaned.html;
 					if (!event.paste && (!event.selection || cleaned.notices.length)) {
 						report({ notices: cleaned.notices });
 					}
@@ -132,6 +153,8 @@ export function createEditorOptions(
 		xss_sanitization: true,
 		allow_script_urls: false,
 		invalid_elements: 'script,iframe,object,embed,form,input,button,style,meta,link',
-		content_style: articleContentStyle('body'),
+		content_style:
+			articleContentStyle('body') +
+			'\n[data-wf-image-failed] {display:none;} .preview-image-failure {display:block;padding:12px;border:1px dashed #bdc9c2;font-size:13px;} .preview-image-failure::before {content:attr(data-image-error);} .preview-image-failure button {margin:8px;cursor:pointer;} .preview-image-failure button::before {content:attr(aria-label);}',
 	};
 }

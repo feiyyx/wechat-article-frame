@@ -6,7 +6,7 @@ import {
 } from '@jest/globals';
 import { createPinia, setActivePinia } from 'pinia';
 import { flushPromises } from '@vue/test-utils';
-import { useImageStore, referencedImages } from '../src/store/image.store';
+import { useImageStore, referencedImages, queueImageWork } from '../src/store/image.store';
 import { compressImage } from '../src/component/editor/image-compression';
 import { uploadImage } from '../src/request/image';
 import { imageUrl, type ImageResource } from '../../backend/app/lib/image-resource';
@@ -264,4 +264,137 @@ test('a failed image removed during save cannot prevent a newly inserted image f
 	expect(images.validate('article', images.normalize('article', html))).toEqual([
 		resource(secondId),
 	]);
+});
+
+test('compression and upload share at most two slots across article and template images', async () => {
+	const images = useImageStore();
+	const requests = Array.from({ length: 4 }, () => {
+		return deferred<Awaited<ReturnType<typeof compressImage>>>();
+	});
+	let index = 0;
+	jest.mocked(compressImage).mockImplementation(() => {
+		return requests[index++]!.promise;
+	});
+	const tasks = Array.from({ length: 4 }, (_, position) => {
+		const kind = position % 2 ? 'template' : 'article';
+		const task = images.add(kind, new Blob([String(position)]), `${position}.png`);
+		return { kind, task } as const;
+	});
+	const processing = tasks.map(({ kind, task }) => {
+		return images.process(kind, task);
+	});
+	await flushPromises();
+	expect(compressImage).toHaveBeenCalledTimes(2);
+	expect(tasks[2]!.task.status).toBe('queued');
+	expect(tasks[3]!.task.status).toBe('queued');
+	requests[0]!.resolve({ blob: tasks[0]!.task.blob, note: '' });
+	await flushPromises();
+	expect(compressImage).toHaveBeenCalledTimes(3);
+	requests[1]!.resolve({ blob: tasks[1]!.task.blob, note: '' });
+	await flushPromises();
+	expect(compressImage).toHaveBeenCalledTimes(4);
+	requests[2]!.resolve({ blob: tasks[2]!.task.blob, note: '' });
+	requests[3]!.resolve({ blob: tasks[3]!.task.blob, note: '' });
+	await Promise.all(processing);
+	expect(uploadImage).toHaveBeenCalledTimes(4);
+	expect(images.article.resources).toEqual([resource()]);
+	expect(images.template.resources).toEqual([resource()]);
+});
+
+test('switching documents cancels queued work immediately and skips upload after an active compression', async () => {
+	const images = useImageStore();
+	const compression = deferred<Awaited<ReturnType<typeof compressImage>>>();
+	jest.mocked(compressImage).mockReturnValue(compression.promise);
+	const tasks = Array.from({ length: 3 }, () => {
+		return images.add('article', new Blob(['old']), '旧图.png');
+	});
+	const processing = tasks.map((task) => {
+		return images.process('article', task);
+	});
+	const outcomes = processing.map((operation) => {
+		return expect(operation).rejects.toThrow('编辑文档已切换');
+	});
+	await flushPromises();
+	expect(tasks[2]!.status).toBe('queued');
+	images.reset('article', 'another-document');
+	await outcomes[2];
+	expect(compressImage).toHaveBeenCalledTimes(2);
+	compression.resolve({ blob: new Blob(['processed']), note: '' });
+	await Promise.all(outcomes);
+	expect(uploadImage).not.toHaveBeenCalled();
+	expect(images.article.resources).toEqual([]);
+});
+
+test('recovery prefers saved bytes for readable external images and deduplicates repeated sources', () => {
+	const images = useImageStore();
+	const source = 'https://example.com/previously-readable.png';
+	const blob = new Blob(['recoverable external image'], { type: 'image/png' });
+	const result = images.recover(
+		'article',
+		`<p><img src="${source}"><img src="${source}"></p>`,
+		[],
+		[
+			{
+				id: firstId,
+				src: source,
+				blob,
+				name: '外链图片.png',
+				lossless: false,
+			},
+		],
+	);
+	expect(result.missing).toBe(false);
+	expect(result.html).not.toContain(source);
+	expect(images.article.tasks).toHaveLength(1);
+	expect(images.article.tasks[0]!.blob).toBe(blob);
+	expect(result.html.match(/blob:test-1/g)).toHaveLength(2);
+});
+
+test('source reads and compression share slots that release before the read result enters upload processing', async () => {
+	const images = useImageStore();
+	const read = deferred<Blob>();
+	const metadata = deferred<ImageResource>();
+	const compressed = deferred<Awaited<ReturnType<typeof compressImage>>>();
+	jest.mocked(compressImage).mockReturnValue(compressed.promise);
+	const signal = new AbortController().signal;
+	let imported: ReturnType<typeof images.add> | undefined;
+	const importing = queueImageWork(images, signal, () => {
+		return read.promise;
+	}).then((blob) => {
+		imported = images.add('article', blob, '远程.png');
+		return images.process('article', imported);
+	});
+	const readingMetadata = queueImageWork(images, signal, () => {
+		return metadata.promise;
+	});
+	const local = images.add('template', new Blob(['local']), '本地.png');
+	const localProcessing = images.process('template', local);
+	await flushPromises();
+	expect(compressImage).not.toHaveBeenCalled();
+	expect(local.status).toBe('queued');
+	read.resolve(new Blob(['remote']));
+	await flushPromises();
+	expect(compressImage).toHaveBeenCalledTimes(1);
+	expect(imported?.status).toBe('queued');
+	metadata.resolve(resource());
+	await flushPromises();
+	expect(compressImage).toHaveBeenCalledTimes(2);
+	compressed.resolve({ blob: new Blob(['compressed']), note: '' });
+	await Promise.all([importing, readingMetadata, localProcessing]);
+	expect(uploadImage).toHaveBeenCalledTimes(2);
+});
+
+test('a synchronous queued operation failure releases its slot for later work', async () => {
+	const images = useImageStore();
+	const signal = new AbortController().signal;
+	await expect(
+		queueImageWork(images, signal, () => {
+			throw new Error('读取失败');
+		}),
+	).rejects.toThrow('读取失败');
+	await expect(
+		queueImageWork(images, signal, async () => {
+			return 42;
+		}),
+	).resolves.toBe(42);
 });

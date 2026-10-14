@@ -86,7 +86,7 @@ test('managed file previews bypass TinyMCE scanning and upload completion replac
 		{ global: { plugins: [pinia] } },
 	);
 	expect(filter(body.querySelector('img')!)).toBe(false);
-	expect(filter(body.querySelectorAll('img')[1]!)).toBe(true);
+	expect(filter(body.querySelectorAll('img')[1]!)).toBe(false);
 	const id = '00000000-0000-4000-8000-000000000901';
 	task.resource = {
 		formatVersion: 1,

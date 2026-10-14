@@ -15,6 +15,7 @@ import RichTextEditor from '../src/component/editor/rich-text-editor';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import { previewOpenStorageKey } from '../src/store/preview.store';
 import { previewDocument, sanitizePreviewHtml } from '../src/component/preview/preview-document';
+import { observePreviewImages } from '../src/component/preview/preview-images';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -132,6 +133,152 @@ test('live content patches preserve the frame document and reading container', a
 	expect(click.defaultPrevented).toBe(true);
 });
 
+test('failed preview images retain their sources and offer a text-only accessible retry without altering drafts', async () => {
+	const source = 'https://example.com/unreadable.png';
+	const original = `<p>正文<img src="${source}" alt="&lt;script&gt;alert(1)&lt;/script&gt;" style="width:240px;height:auto"></p>`;
+	wrapper = mount(PhonePreview, {
+		attachTo: document.body,
+		props: { html: original, title: '加载失败预览' },
+		global: { plugins: [createPinia()] },
+	});
+	const doc = wrapper.get<HTMLIFrameElement>('iframe').element.contentDocument!;
+	doc.open();
+	doc.write(previewDocument);
+	doc.close();
+	await wrapper.get('iframe').trigger('load');
+	const body = doc.querySelector<HTMLElement>('.article-body')!;
+	const image = body.querySelector('img')!;
+	// The shared sanitizer removes malicious alt text; independently verify the failure view
+	// remains inert even if an image's accessible description changes after rendering.
+	image.setAttribute('alt', '<script>alert(1)</script>');
+	image.dispatchEvent(new Event('error'));
+	image.dispatchEvent(new Event('error'));
+	expect(body.querySelectorAll('[role="status"]')).toHaveLength(1);
+	expect(body.querySelector('[role="status"]')?.textContent).toContain('图片加载失败');
+	expect(body.querySelector('[role="status"]')?.textContent).toContain(
+		'外链图片依赖原站访问能力',
+	);
+	expect(body.querySelector('[role="status"]')?.textContent).toContain(
+		'<script>alert(1)</script>',
+	);
+	expect(body.querySelector('script,[onerror],[onclick]')).toBeNull();
+	expect(image.getAttribute('src')).toBe(source);
+	expect(image.style.width).toBe('240px');
+	expect(image.hasAttribute('data-wf-image-failed')).toBe(true);
+	expect(wrapper.props()).toEqual(expect.objectContaining({ html: original }));
+	await wrapper.setProps({ title: '更换标题' });
+	expect(body.querySelector('img')).toBe(image);
+	expect(body.querySelectorAll('[role="status"]')).toHaveLength(1);
+	const retry = body.querySelector('button')!;
+	expect(retry.textContent).toBe('重试加载');
+	retry.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+	expect(body.querySelector('[role="status"]')).toBeNull();
+	expect(image.hasAttribute('data-wf-image-failed')).toBe(false);
+	expect(image.getAttribute('src')).toBe(source);
+	image.dispatchEvent(new Event('error'));
+	image.dispatchEvent(new Event('load'));
+	expect(body.querySelector('[role="status"]')).toBeNull();
+	image.dispatchEvent(new Event('error'));
+	await wrapper.setProps({
+		html: '<p>换图<img src="/api/images/11111111-1111-4111-8111-111111111111"></p>',
+	});
+	image.dispatchEvent(new Event('error'));
+	expect(body.querySelector('[role="status"]')).toBeNull();
+	const replacement = body.querySelector('img')!;
+	replacement.dispatchEvent(new Event('error'));
+	expect(body.querySelector('[role="status"]')?.textContent).toContain('检查或替换图片来源');
+	expect(body.querySelector('[role="status"]')?.textContent).not.toContain('外链图片');
+	wrapper.unmount();
+	wrapper = undefined;
+	expect(body.querySelector('[role="status"]')).toBeNull();
+	replacement.dispatchEvent(new Event('error'));
+	expect(body.querySelector('[role="status"]')).toBeNull();
+});
+
+test('image failure refresh clears changed sources and cached successes without waiting for a new load event', () => {
+	const body = document.createElement('div');
+	body.innerHTML = '<p><img src="https://example.com/failed.png" style="width:200px"></p>';
+	const image = body.querySelector('img')!;
+	let complete = false;
+	let naturalWidth = 0;
+	Object.defineProperties(image, {
+		complete: {
+			get: () => {
+				return complete;
+			},
+		},
+		naturalWidth: {
+			get: () => {
+				return naturalWidth;
+			},
+		},
+	});
+	const images = observePreviewImages(body);
+	image.dispatchEvent(new Event('error'));
+	const oldNotice = body.querySelector<HTMLElement>('.preview-image-failure')!;
+	expect(oldNotice.contentEditable).toBe('false');
+	image.setAttribute('src', '/api/images/11111111-1111-4111-8111-111111111111');
+	images.refresh();
+	expect(body.querySelector('.preview-image-failure')).toBeNull();
+	expect(image.hasAttribute('data-wf-image-failed')).toBe(false);
+	image.dispatchEvent(new Event('error'));
+	expect(body.querySelector('.preview-image-failure')).not.toBe(oldNotice);
+	expect(body.querySelector('.preview-image-failure')?.textContent).not.toContain('外链图片');
+	complete = true;
+	naturalWidth = 24;
+	images.refresh();
+	expect(body.querySelector('.preview-image-failure')).toBeNull();
+	expect(image.style.width).toBe('200px');
+	naturalWidth = 0;
+	images.refresh();
+	expect(body.querySelectorAll('.preview-image-failure')).toHaveLength(1);
+	image.setAttribute('src', 'https://example.com/another-failed.png');
+	// A replacement can fail before the next editor/preview scan runs.
+	image.dispatchEvent(new Event('error'));
+	expect(body.querySelectorAll('.preview-image-failure')).toHaveLength(1);
+	expect(body.querySelector('.preview-image-failure')?.textContent).toContain('外链图片');
+	image.remove();
+	images.refresh();
+	expect(body.querySelector('.preview-image-failure')).toBeNull();
+	expect(image.hasAttribute('data-wf-image-failed')).toBe(false);
+	images.release();
+});
+
+test('editor failure notices keep accessible labels and retries without adding wordcount text', () => {
+	const source = 'https://example.com/unavailable.png';
+	const body = document.createElement('div');
+	body.innerHTML = `<p>正文<img src="${source}" alt="图片说明">之后</p>`;
+	const image = body.querySelector('img')!;
+	const originalText = body.textContent;
+	const images = observePreviewImages(body, { editor: true });
+	image.dispatchEvent(new Event('error'));
+	const notice = body.querySelector<HTMLElement>('.preview-image-failure')!;
+	expect(notice.textContent).toBe('');
+	expect(notice.getAttribute('data-mce-bogus')).toBe('all');
+	expect(notice.contentEditable).toBe('false');
+	expect(notice.getAttribute('aria-label')).toContain('图片加载失败：图片说明');
+	expect(notice.getAttribute('aria-label')).toContain('外链图片依赖原站访问能力');
+	expect(notice.getAttribute('data-image-error')).toBe(notice.getAttribute('aria-label'));
+	const button = notice.querySelector('button')!;
+	expect(button.getAttribute('aria-label')).toBe('重试加载');
+	expect(button.textContent).toBe('');
+	const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+	let countedText = '';
+	while (walker.nextNode()) {
+		countedText += walker.currentNode.textContent;
+	}
+	expect(countedText).toBe(originalText);
+	expect(body.textContent).toBe(originalText);
+	button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+	expect(body.querySelector('.preview-image-failure')).toBeNull();
+	expect(image.hasAttribute('data-wf-image-failed')).toBe(false);
+	expect(image.getAttribute('src')).toBe(source);
+	image.dispatchEvent(new Event('error'));
+	expect(body.querySelector('.preview-image-failure')?.textContent).toBe('');
+	images.release();
+	expect(body.querySelector('.preview-image-failure')).toBeNull();
+});
+
 test('preview native selection copies only the body, keeps displayed images and releases handlers on unmount', async () => {
 	wrapper = mount(PhonePreview, {
 		attachTo: document.body,
@@ -147,6 +294,8 @@ test('preview native selection copies only the body, keeps displayed images and 
 	doc.write(previewDocument);
 	doc.close();
 	await wrapper.get('iframe').trigger('load');
+	doc.querySelector('img')!.dispatchEvent(new Event('error'));
+	expect(doc.querySelector('.preview-image-failure')?.textContent).toContain('图片加载失败');
 	const range = doc.createRange();
 	range.selectNodeContents(doc.querySelector('.reading-scroll')!);
 	doc.getSelection()!.removeAllRanges();
@@ -169,7 +318,9 @@ test('preview native selection copies only the body, keeps displayed images and 
 	};
 	expect(copy().defaultPrevented).toBe(true);
 	expect(data.get('text/plain')).toBe('之前[图片]之后');
-	expect(data.get('text/html')).not.toMatch(/<img|private-image|预览专用标题|预览示意|当前草稿/);
+	expect(data.get('text/html')).not.toMatch(
+		/<img|private-image|预览专用标题|预览示意|当前草稿|图片加载失败|重试加载/,
+	);
 	expect(data.get('text/html')).toContain('color: red');
 	expect(doc.querySelector('.article-body img')?.getAttribute('src')).toBe('/private-image');
 	await wrapper.vm.$nextTick();

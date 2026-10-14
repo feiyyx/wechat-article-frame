@@ -32,6 +32,10 @@ export const previewDocument = `<!doctype html>
   .phone-home { display: grid; place-items: center; }
   .phone-home::after { content: ''; width: 120px; height: 4px; border-radius: 4px; background: #111; }
   ${articleContentStyle('.article-body')}
+  .article-body [data-wf-image-failed] { display: none; }
+  .article-body .preview-image-failure { display: block; margin: 12px 0; padding: 12px; border: 1px dashed #bdc9c2; border-radius: 6px; background: #f7f9f7; color: #58645c; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+  .preview-image-failure button { display: block; margin-top: 8px; padding: 4px 10px; border: 1px solid #aebeb3; border-radius: 4px; background: white; color: #176b50; font: inherit; cursor: pointer; }
+  .preview-image-failure button:focus-visible { outline: 2px solid #176b50; outline-offset: 2px; }
 </style></head><body>
 <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="phone-signals"><span>▮▮▮</span><span>⌁</span><span class="battery"></span></span></div>
 <div class="wechat-navigation" aria-hidden="true"><span class="wechat-back">‹</span><span>公众号</span><span>•••</span></div>

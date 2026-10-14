@@ -21,4 +21,11 @@ export default class ImageController extends Controller {
 		this.ctx.set('Cache-Control', 'private, max-age=31536000, immutable');
 		this.ctx.body = bytes;
 	}
+	async metadata() {
+		this.ctx.set('Cache-Control', 'no-store');
+		const id = validateDocument(imageIdSchema, this.ctx.params.id);
+		// A descriptor is reusable only while the corresponding complete resource is readable.
+		const { resource } = await this.ctx.business.image.read(id);
+		this.ctx.body = { success: true, data: resource };
+	}
 }

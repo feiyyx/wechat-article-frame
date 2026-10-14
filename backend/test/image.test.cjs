@@ -135,6 +135,58 @@ describe('image upload and document reference API', () => {
 			'IMAGE_TOO_LARGE',
 		);
 	});
+	it('returns a complete reusable resource descriptor without caching, uploading or exposing bytes', async () => {
+		const { resource, bytes } = await upload();
+		const original = await files.readdir(join(directory, 'images'));
+		const response = await app
+			.httpRequest()
+			.get(`/api/images/${resource.id.toUpperCase()}/metadata`)
+			.expect(200);
+		assert.deepEqual(response.body, { success: true, data: resource });
+		assert.equal(response.headers['cache-control'], 'no-store');
+		assert.match(response.headers['content-type'], /^application\/json/);
+		assert.deepEqual(await files.readdir(join(directory, 'images')), original);
+		assert.deepEqual(await files.readFile(join(directory, resource.path)), bytes);
+		assert.equal(JSON.stringify(response.body).includes(directory), false);
+	});
+	it('refuses metadata reuse for missing, incomplete, forged or unsafe resource files', async () => {
+		await app.httpRequest().get('/api/images/not-a-uuid/metadata').expect(400);
+		await app.httpRequest().get('/api/images/%2e%2e%2fsecret/metadata').expect(400);
+		await app.httpRequest().get(`/api/images/${randomUUID()}/metadata`).expect(404);
+		const missing = (await upload()).resource;
+		await files.rm(join(directory, missing.path));
+		const missingResponse = await app
+			.httpRequest()
+			.get(`/api/images/${missing.id}/metadata`)
+			.expect(404);
+		assert.equal(missingResponse.body.error.code, 'IMAGE_NOT_FOUND');
+		const incomplete = (await upload()).resource;
+		await files.writeFile(join(directory, incomplete.path), Buffer.from('short'));
+		const incompleteResponse = await app
+			.httpRequest()
+			.get(`/api/images/${incomplete.id}/metadata`)
+			.expect(422);
+		assert.equal(incompleteResponse.body.error.code, 'INVALID_IMAGE_RESOURCE');
+		const forged = (await upload()).resource;
+		await files.writeFile(
+			join(directory, 'images', `${forged.id}.json`),
+			JSON.stringify({ ...forged, path: '../outside.png' }),
+		);
+		const forgedResponse = await app
+			.httpRequest()
+			.get(`/api/images/${forged.id}/metadata`)
+			.expect(422);
+		assert.equal(forgedResponse.body.error.code, 'INVALID_IMAGE_RESOURCE');
+		const unsafe = (await upload()).resource;
+		await files.rm(join(directory, unsafe.path));
+		await files.symlink(join(directory, incomplete.path), join(directory, unsafe.path));
+		const unsafeResponse = await app
+			.httpRequest()
+			.get(`/api/images/${unsafe.id}/metadata`)
+			.expect(503);
+		assert.equal(unsafeResponse.body.error.code, 'STORAGE_UNSAFE_PATH');
+		assert.equal(JSON.stringify(unsafeResponse.body).includes(directory), false);
+	});
 	it('retains animated bytes and permits long narrow images within the documented pixel bounds', async () => {
 		for (const format of ['gif', 'webp']) {
 			const { resource, url, bytes } = await upload(format, { animated: true });

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { cleanArticleUrl } from '../../../backend/app/lib/article-html';
+import { normalizeImageImports } from '../component/editor/image-imports';
 import {
 	imageIdFromUrl,
 	imageUrl,
@@ -17,7 +18,7 @@ export interface PendingImage {
 	lossless: boolean;
 }
 export interface ImageTask extends PendingImage {
-	status: 'compressing' | 'uploading' | 'success' | 'failed';
+	status: 'queued' | 'compressing' | 'uploading' | 'success' | 'failed';
 	note: string;
 	resource?: ImageResource;
 }
@@ -25,6 +26,60 @@ function state(scope = '', resources: ImageResource[] = []) {
 	return { scope, resources, tasks: [] as ImageTask[] };
 }
 const running = new WeakMap<ImageTask, Promise<string>>();
+const controllers = new WeakMap<ImageTask, AbortController>();
+interface ImageQueue {
+	active: number;
+	jobs: Array<() => void>;
+}
+const queues = new WeakMap<object, ImageQueue>();
+export function queueImageWork<T>(
+	store: object,
+	signal: AbortSignal,
+	operation: () => Promise<T>,
+): Promise<T> {
+	let queue = queues.get(store);
+	if (!queue) {
+		queue = { active: 0, jobs: [] };
+		queues.set(store, queue);
+	}
+	const current = queue;
+	const advance = () => {
+		while (current.active < 2 && current.jobs.length) {
+			current.jobs.shift()!();
+		}
+	};
+	return new Promise<T>((resolve, reject) => {
+		const cancel = () => {
+			const index = current.jobs.indexOf(start);
+			if (index >= 0) {
+				current.jobs.splice(index, 1);
+			}
+			reject(new Error('编辑文档已切换，图片处理已取消。'));
+		};
+		const start = () => {
+			signal.removeEventListener('abort', cancel);
+			if (signal.aborted) {
+				cancel();
+				return;
+			}
+			current.active++;
+			void Promise.resolve()
+				.then(operation)
+				.then(resolve, reject)
+				.finally(() => {
+					current.active--;
+					advance();
+				});
+		};
+		if (signal.aborted) {
+			cancel();
+			return;
+		}
+		signal.addEventListener('abort', cancel, { once: true });
+		current.jobs.push(start);
+		advance();
+	});
+}
 export function referencedImages(html: string, resources: ImageResource[]) {
 	const body = new DOMParser().parseFromString(html, 'text/html');
 	const ids = new Set(
@@ -43,6 +98,7 @@ export const useImageStore = defineStore('editor-images', {
 	actions: {
 		reset(kind: ImageKind, scope: string, resources: ImageResource[] = []) {
 			for (const task of this[kind].tasks) {
+				controllers.get(task)?.abort();
 				URL.revokeObjectURL(task.src);
 			}
 			this[kind] = state(scope, resources);
@@ -60,11 +116,20 @@ export const useImageStore = defineStore('editor-images', {
 				name,
 				blob: markRaw(blob),
 				lossless,
-				status: 'compressing',
+				status: 'queued',
 				note: '',
 			};
 			this[kind].tasks.push(task);
 			return this[kind].tasks[this[kind].tasks.length - 1]!;
+		},
+		register(kind: ImageKind, resource: ImageResource) {
+			if (
+				!this[kind].resources.some((existing) => {
+					return existing.id === resource.id;
+				})
+			) {
+				this[kind].resources.push(resource);
+			}
 		},
 		async process(kind: ImageKind, task: ImageTask): Promise<string> {
 			if (!this[kind].tasks.includes(task)) {
@@ -78,20 +143,29 @@ export const useImageStore = defineStore('editor-images', {
 				return imageUrl(task.resource.id);
 			}
 			const context = this[kind];
-			const operation = (async () => {
+			const controller = new AbortController();
+			controllers.set(task, controller);
+			const requireCurrent = () => {
+				if (controller.signal.aborted || this[kind] !== context) {
+					throw new Error('编辑文档已切换，图片结果未写入当前文档。');
+				}
+			};
+			task.status = 'queued';
+			task.note = '';
+			const operation = queueImageWork(this, controller.signal, async () => {
 				try {
+					requireCurrent();
 					task.status = 'compressing';
 					task.note = '';
 					const { compressImage } = await import('../component/editor/image-compression');
 					const { uploadImage } = await import('../request/image');
 					const compressed = await compressImage(task.blob, task.lossless);
+					requireCurrent();
 					task.note = compressed.note;
 					task.status = 'uploading';
-					const uploaded = await uploadImage(compressed.blob);
-					if (this[kind] !== context) {
-						throw new Error('编辑文档已切换，图片结果未写入当前文档。');
-					}
-					context.resources.push(uploaded.resource);
+					const uploaded = await uploadImage(compressed.blob, controller.signal);
+					requireCurrent();
+					this.register(kind, uploaded.resource);
 					task.resource = uploaded.resource;
 					task.status = 'success';
 					return uploaded.url;
@@ -100,15 +174,21 @@ export const useImageStore = defineStore('editor-images', {
 					task.note = error instanceof Error ? error.message : '图片上传失败，请重试。';
 					throw error;
 				}
-			})();
+			});
 			running.set(task, operation);
 			try {
 				return await operation;
+			} catch (error) {
+				task.status = 'failed';
+				task.note = error instanceof Error ? error.message : '图片上传失败，请重试。';
+				throw error;
 			} finally {
 				running.delete(task);
+				controllers.delete(task);
 			}
 		},
 		normalize(kind: ImageKind, html: string) {
+			html = normalizeImageImports(this[kind], html);
 			const body = new DOMParser().parseFromString(html, 'text/html');
 			let changed = false;
 			for (const image of body.querySelectorAll('img')) {
@@ -117,12 +197,16 @@ export const useImageStore = defineStore('editor-images', {
 				});
 				if (task?.resource) {
 					image.setAttribute('src', imageUrl(task.resource.id));
+					if (image.hasAttribute('data-mce-src')) {
+						image.setAttribute('data-mce-src', imageUrl(task.resource.id));
+					}
 					changed = true;
 				}
 			}
 			return changed ? body.body.innerHTML : html;
 		},
 		pending(kind: ImageKind, html: string): PendingImage[] {
+			html = this.normalize(kind, html);
 			const sources = new Set(
 				Array.from(
 					new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img'),
@@ -211,6 +295,7 @@ export const useImageStore = defineStore('editor-images', {
 		) {
 			this.reset(kind, this[kind].scope, resources);
 			const body = new DOMParser().parseFromString(html, 'text/html');
+			const restoredTasks = new Map<string, ImageTask>();
 			let missing = false;
 			for (const image of body.querySelectorAll('img')) {
 				const src = image.getAttribute('src') ?? '';
@@ -223,20 +308,23 @@ export const useImageStore = defineStore('editor-images', {
 				) {
 					continue;
 				}
-				if (
-					/^https?:\/\//i.test(src) ||
-					cleanArticleUrl(src, true).startsWith('data:image/')
-				) {
-					continue;
-				}
 				const bytes = pending.find((value) => {
 					return value.src === src;
 				});
 				if (bytes) {
-					const task = this.add(kind, bytes.blob, bytes.name, bytes.lossless);
-					task.status = 'failed';
-					task.note = '本机图片已恢复，请重试上传。';
+					let task = restoredTasks.get(src);
+					if (!task) {
+						task = this.add(kind, bytes.blob, bytes.name, bytes.lossless);
+						task.status = 'failed';
+						task.note = '本机图片已恢复，请重试上传。';
+						restoredTasks.set(src, task);
+					}
 					image.setAttribute('src', task.src);
+				} else if (
+					/^https?:\/\//i.test(src) ||
+					cleanArticleUrl(src, true).startsWith('data:image/')
+				) {
+					continue;
 				} else {
 					image.replaceWith(body.createTextNode('[图片未恢复，请重新选择本地文件]'));
 					missing = true;

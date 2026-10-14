@@ -138,11 +138,57 @@ export default defineComponent({
 							</div>
 							<p class="editor-footnote">
 								支持 JPEG、PNG、WebP、GIF，选择上限 20
-								MiB。选中图片可调整宽度、对齐或删除；工具栏图片按钮可输入图片地址。
+								MiB。粘贴中可读取的图片自动上传；手动输入的外链依赖原站。选中图片可调整宽度、对齐或删除。
 							</p>
-							{images.error.value && (
-								<UiNotice tone="error" message={images.error.value} />
+							{(images.error.value || images.takeover.error.value) && (
+								<UiNotice
+									tone="error"
+									message={images.error.value || images.takeover.error.value}
+								/>
 							)}
+							{images.takeover.imports.value
+								.filter((job) => {
+									return (
+										job.status !== 'complete' &&
+										images.takeover.present(job).length > 0
+									);
+								})
+								.map((job) => {
+									return (
+										<div class="editor-image-source" key={job.id} role="status">
+											<span>
+												{job.status === 'queued'
+													? '等待读取图片…'
+													: job.status === 'reading'
+														? '正在读取图片…'
+														: job.status === 'external'
+															? '已保留外链图片，依赖原站访问。'
+															: '图片尚未接管。'}{' '}
+												{job.note}
+											</span>
+											{['external', 'failed'].includes(job.status) && (
+												<>
+													<UiButton
+														disabled={props.readonly}
+														onClick={() => {
+															return images.takeover.retry(job);
+														}}
+													>
+														重试读取
+													</UiButton>
+													<UiButton
+														disabled={props.readonly}
+														onClick={() => {
+															return images.replaceSource(job);
+														}}
+													>
+														选择本地文件替换
+													</UiButton>
+												</>
+											)}
+										</div>
+									);
+								})}
 							{images.visible.value.length > 0 && (
 								<ul class="editor-images__tasks" aria-live="polite">
 									{images.visible.value.map((task) => {
@@ -152,6 +198,7 @@ export default defineComponent({
 													{task.name}：
 													{
 														{
+															queued: '等待处理…',
 															compressing: '压缩中…',
 															uploading: '上传中…',
 															success: '图片已上传。',
