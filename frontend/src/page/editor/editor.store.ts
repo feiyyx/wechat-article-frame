@@ -19,6 +19,7 @@ import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
 import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draft-document';
 import { useDraftAutosave } from './draft-autosave.store';
 import { useEditorRecovery } from './editor-recovery.store';
+import { useEditorExport } from './editor-export.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -53,6 +54,9 @@ export function useEditorPage() {
 	});
 	const title = computed(() => {
 		return kind.value === 'template' ? '编辑模板' : '写文章';
+	});
+	const archive = useEditorExport(() => {
+		return kind.value;
 	});
 	const html = computed({
 		get: () => {
@@ -702,6 +706,7 @@ export function useEditorPage() {
 	};
 	return {
 		draft,
+		archive,
 		recovery,
 		loading,
 		loadError,

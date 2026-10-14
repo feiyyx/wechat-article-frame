@@ -164,7 +164,7 @@ export class ImageRepository {
 			});
 		}
 	}
-	async read(value: string) {
+	async read(value: string, verify = false) {
 		const parsed = imageIdSchema.safeParse(value);
 		if (!parsed.success) {
 			throw new ApiError(400, 'INVALID_PARAMETER', '图片资源 ID 不正确。');
@@ -195,6 +195,19 @@ export class ImageRepository {
 			);
 			if (bytes.length !== resource.size) {
 				throw new ApiError(422, 'INVALID_IMAGE_RESOURCE', '图片资源不完整，请检查备份。');
+			}
+			if (verify) {
+				const decoded = await this.describe(bytes, id);
+				if (
+					JSON.stringify({ ...decoded, createdAt: resource.createdAt }) !==
+					JSON.stringify(resource)
+				) {
+					throw new ApiError(
+						422,
+						'INVALID_IMAGE_RESOURCE',
+						'图片实际格式或尺寸与资源描述不一致。',
+					);
+				}
 			}
 			return { resource, bytes };
 		} catch (error) {

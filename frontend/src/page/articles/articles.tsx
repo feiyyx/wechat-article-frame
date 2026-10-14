@@ -211,6 +211,15 @@ export default defineComponent({
 					{page.actionError.value && (
 						<UiNotice tone="error" message={page.actionError.value} />
 					)}
+					{page.exportFallback.value && (
+						<UiButton
+							data-action="export-body-fallback"
+							loading={Boolean(page.exporting.value)}
+							onClick={page.backupSavedBody}
+						>
+							仅下载正文 HTML（不含图片文件）
+						</UiButton>
+					)}
 					<div
 						class={['articles-layout', { 'has-preview': page.preview.selected.value }]}
 					>
@@ -326,6 +335,24 @@ export default defineComponent({
 															</p>
 														</div>
 														<div class="articles-actions">
+															<UiButton
+																data-action="export-package"
+																loading={
+																	page.exporting.value ===
+																	article.id
+																}
+																disabled={
+																	disabled ||
+																	Boolean(page.exporting.value)
+																}
+																onClick={() => {
+																	void page.exportArticle(
+																		article,
+																	);
+																}}
+															>
+																导出文档包
+															</UiButton>
 															{page.deletedMode.value ? (
 																<UiButton
 																	data-action="restore"

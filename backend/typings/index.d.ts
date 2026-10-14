@@ -11,15 +11,20 @@ import type DraftService from '../app/service/draft';
 import type ImageController from '../app/controller/image';
 import type ImageBusiness from '../app/business/image';
 import type ImageService from '../app/service/image';
+import type ArchiveController from '../app/controller/archive';
+import type ArchiveBusiness from '../app/business/archive';
+import type ArchiveService from '../app/service/archive';
 
 declare module 'egg' {
 	interface IController {
+		archive: ArchiveController;
 		image: ImageController;
 		draft: DraftController;
 		article: ArticleController;
 		health: HealthController;
 	}
 	interface IService {
+		archive: ArchiveService;
 		image: ImageService;
 		draft: DraftService;
 		article: ArticleService;
@@ -27,6 +32,7 @@ declare module 'egg' {
 	}
 	interface Context {
 		business: {
+			archive: ArchiveBusiness;
 			health: HealthBusiness;
 			article: ArticleBusiness;
 			draft: DraftBusiness;

@@ -1,5 +1,6 @@
 import { defineComponent, type PropType } from 'vue';
 import type { useEditorRecovery } from './editor-recovery.store';
+import type { useEditorExport } from './editor-export.store';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
 import UiDialog from '../../component/ui/dialog';
@@ -13,6 +14,7 @@ export default defineComponent({
 			required: true,
 		},
 		writing: Boolean,
+		archive: { type: Object as PropType<ReturnType<typeof useEditorExport>>, required: true },
 	},
 	setup(props) {
 		return () => {
@@ -46,8 +48,15 @@ export default defineComponent({
 								>
 									重试本机备份
 								</UiButton>
+								<UiButton
+									data-action="download-full-backup"
+									loading={props.archive.busy.value}
+									onClick={props.archive.download}
+								>
+									下载完整文档备份
+								</UiButton>
 								<UiButton data-action="download-body-backup" onClick={state.backup}>
-									下载正文备份
+									仅下载正文 HTML（不含图片文件）
 								</UiButton>
 							</div>
 							{state.candidates.value.map((snapshot) => {

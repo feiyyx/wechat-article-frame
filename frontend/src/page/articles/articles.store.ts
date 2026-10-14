@@ -16,6 +16,9 @@ import {
 } from '../../request/article';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { useArticleListPreview } from './articles-preview.store';
+import { exportSavedArticle } from '../../request/archive';
+import { downloadArchive } from '../../component/editor/archive-download';
+import { downloadBodyBackup } from '../../component/editor/editor-backup';
 
 type ArticleAction = { kind: 'new' } | { kind: 'open'; article: ArticleMetadata };
 
@@ -42,6 +45,9 @@ export function useArticlesPage() {
 	const deleteError = ref('');
 	const mutating = ref('');
 	const pendingAction = ref<ArticleAction | null>(null);
+	const exporting = ref('');
+	const exportFallback = ref<ArticleMetadata | null>(null);
+	let exportController: AbortController | undefined;
 	let disposed = false;
 	let epoch = 0;
 	let listController: AbortController | undefined;
@@ -51,6 +57,60 @@ export function useArticlesPage() {
 			draft.writing() || renaming.value || Boolean(opening.value) || Boolean(mutating.value)
 		);
 	});
+	async function exportArticle(article: ArticleMetadata) {
+		if (exporting.value) {
+			return;
+		}
+		exportController = new AbortController();
+		const signal = exportController.signal;
+		exporting.value = article.id;
+		actionError.value = '';
+		message.value = '';
+		exportFallback.value = null;
+		try {
+			const archive = await exportSavedArticle(
+				article.id,
+				Boolean(article.deletedAt),
+				signal,
+			);
+			if (!disposed && !signal.aborted) {
+				downloadArchive(archive);
+				message.value = `已发起服务器保存版本的文档包下载：${archive.images} 个本地图片已包含；${archive.externalImages} 个外链仅保留 URL，显示依赖原站。`;
+			}
+		} catch (error) {
+			if (!disposed && !signal.aborted) {
+				actionError.value =
+					error instanceof Error ? error.message : '文档包导出失败，请重试。';
+				exportFallback.value = article;
+			}
+		} finally {
+			exporting.value = '';
+		}
+	}
+	async function backupSavedBody() {
+		const target = exportFallback.value;
+		if (!target || exporting.value) {
+			return;
+		}
+		exportController = new AbortController();
+		const signal = exportController.signal;
+		exporting.value = target.id;
+		try {
+			const document = await readArticle(target.id, signal, Boolean(target.deletedAt));
+			if (!disposed && !signal.aborted) {
+				downloadBodyBackup(document.name, document.content);
+				message.value =
+					'已发起正文 HTML 下载；不包含本地图片文件，图片仍依赖原服务器或原站。';
+			}
+		} catch (error) {
+			if (!disposed && !signal.aborted) {
+				actionError.value =
+					error instanceof Error ? error.message : '正文备份读取失败，请重试。';
+			}
+		} finally {
+			exporting.value = '';
+		}
+	}
 	async function refresh() {
 		if (renaming.value || opening.value || mutating.value) {
 			return;
@@ -314,6 +374,7 @@ export function useArticlesPage() {
 	}
 	onBeforeUnmount(() => {
 		disposed = true;
+		exportController?.abort();
 		epoch++;
 		listController?.abort();
 		openController?.abort();
@@ -332,6 +393,10 @@ export function useArticlesPage() {
 		deletedMode,
 		() => {
 			listController?.abort();
+			exportController?.abort();
+			exportFallback.value = null;
+			actionError.value = '';
+			message.value = '';
 			epoch++;
 			preview.close();
 			data.value = { articles: [], issues: [] };
@@ -340,6 +405,10 @@ export function useArticlesPage() {
 		{ immediate: true },
 	);
 	return {
+		exporting,
+		exportArticle,
+		exportFallback,
+		backupSavedBody,
 		preview,
 		deletedMode,
 		switchMode,

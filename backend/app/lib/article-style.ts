@@ -52,3 +52,27 @@ export const articleElementStyles: readonly [string, Readonly<Record<string, str
 	['th', { 'font-weight': '700', 'text-align': 'center' }],
 	['td,th', { border: '1px solid #d7dce0', padding: '6px 10px' }],
 ];
+
+export function articleContentStyle(root: string): string {
+	function declarations(styles: Readonly<Record<string, string>>) {
+		return Object.entries(styles)
+			.map(([name, value]) => {
+				return `${name}: ${value};`;
+			})
+			.join(' ');
+	}
+	return (
+		`${root} { ${declarations(articleBodyStyle)} }\n` +
+		articleElementStyles
+			.map(([selector, styles]) => {
+				const scoped = selector
+					.split(',')
+					.map((tag) => {
+						return `${root} ${tag}`;
+					})
+					.join(',');
+				return `${scoped} { ${declarations(styles)} }`;
+			})
+			.join('\n')
+	);
+}

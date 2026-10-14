@@ -40,9 +40,9 @@ export default class ImageService extends Service {
 			return repository.upload(Buffer.concat(chunks));
 		});
 	}
-	async read(id: string) {
+	async read(id: string, verify = false) {
 		return this.storage((repository) => {
-			return repository.read(id);
+			return repository.read(id, verify);
 		});
 	}
 	async validate(resources: ImageResource[]) {

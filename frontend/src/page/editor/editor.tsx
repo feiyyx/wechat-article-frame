@@ -29,7 +29,11 @@ export default defineComponent({
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
-					<EditorRecovery recovery={page.recovery} writing={page.draft.writing()} />
+					<EditorRecovery
+						recovery={page.recovery}
+						archive={page.archive}
+						writing={page.draft.writing()}
+					/>
 					{page.pendingDraft.value && (
 						<UiDialog title="覆盖已有草稿？" onClose={page.cancelDraft}>
 							{{
@@ -90,6 +94,14 @@ export default defineComponent({
 							<h1>{page.title.value}</h1>
 						</div>
 						<div class="editor-page-actions">
+							<UiButton
+								data-action="export-package"
+								loading={page.archive.busy.value}
+								disabled={page.loading.value || page.pendingLoad.value}
+								onClick={page.archive.download}
+							>
+								导出完整文档包
+							</UiButton>
 							<button
 								type="button"
 								role="switch"
@@ -181,6 +193,20 @@ export default defineComponent({
 							</UiButton>
 						</div>
 					</div>
+					{page.archive.message.value && (
+						<UiNotice tone="success" message={page.archive.message.value} />
+					)}
+					{page.archive.error.value && (
+						<div class="editor-archive-error">
+							<UiNotice tone="error" message={page.archive.error.value} />
+							<UiButton
+								data-action="export-body-fallback"
+								onClick={page.recovery.backup}
+							>
+								仅下载正文 HTML（不含图片文件）
+							</UiButton>
+						</div>
+					)}
 					<nav class="content-kind" aria-label="内容类型">
 						{(['article', 'template'] as const).map((value) => {
 							return (
@@ -259,9 +285,10 @@ export default defineComponent({
 										page.draft.article.conflicted) && (
 										<UiButton
 											data-action="download-backup"
-											onClick={page.recovery.backup}
+											loading={page.archive.busy.value}
+											onClick={page.archive.download}
 										>
-											下载正文备份
+											下载完整文档备份
 										</UiButton>
 									)}
 									{page.draftSuccess.value && (
