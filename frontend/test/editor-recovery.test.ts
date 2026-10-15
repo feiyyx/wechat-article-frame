@@ -550,16 +550,18 @@ test('editor initialization whitespace during a pending read does not prevent re
 	expect(view.text()).not.toContain('读取期间有新输入');
 });
 
-test('new input while checkpointing before a new article cancels replacement and retains that input', async () => {
-	const { view, draft } = await open(`/editor?id=${articleId}`);
-	draft.update('article', '<p>确认新建前的内容</p>');
+test('new input while checkpointing before opening another article cancels replacement and retains that input', async () => {
+	const { view, draft, router } = await open(`/editor?id=${articleId}`);
+	draft.update('article', '<p>确认打开前的内容</p>');
+	await router.push('/editor?id=00000000-0000-4000-8000-000000000102');
+	await settle();
 	let finish: (() => void) | undefined;
 	jest.spyOn(recoveryStorage, 'writeRecovery').mockImplementationOnce(() => {
 		return new Promise((resolve) => {
 			finish = resolve;
 		});
 	});
-	await view.get('[data-action="new-article"]').trigger('click');
+	await view.get('[data-action="confirm-load"]').trigger('click');
 	await settle();
 	draft.update('article', '<p>备份期间继续输入</p>');
 	finish!();

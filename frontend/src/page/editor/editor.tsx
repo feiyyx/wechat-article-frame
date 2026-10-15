@@ -2,6 +2,7 @@ import {
 	defineComponent,
 	nextTick,
 	ref,
+	shallowRef,
 	watch,
 } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -11,6 +12,7 @@ import UiNotice from '../../component/ui/notice';
 import UiTooltip from '../../component/ui/tooltip';
 import UiDialog from '../../component/ui/dialog';
 import EditorRecovery from './editor-recovery';
+import EditorActionBar from './editor-action-bar';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useEditorPage } from './editor.store';
 import './editor.scss';
@@ -19,6 +21,7 @@ export default defineComponent({
 	name: 'EditorPage',
 	setup() {
 		const page = useEditorPage();
+		const editorContainer = shallowRef<HTMLElement>();
 		const loadCancel = ref<HTMLButtonElement>();
 		watch(page.pendingLoad, async (pending) => {
 			if (pending) {
@@ -27,6 +30,8 @@ export default defineComponent({
 			}
 		});
 		return () => {
+			const saved = page.saveStatus.value === '已保存';
+			const unsaved = page.saveStatus.value === '未保存';
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
 					<EditorRecovery
@@ -115,82 +120,11 @@ export default defineComponent({
 									<span class="editor-preview-toggle-thumb" />
 								</span>
 							</button>
-							{page.kind.value === 'article' && (
-								<>
-									<UiButton
-										data-action="new-article"
-										disabled={
-											page.draft.writing() ||
-											page.loading.value ||
-											page.pendingLoad.value
-										}
-										onClick={page.newArticle}
-									>
-										新建文章
-									</UiButton>
-									{(page.draft.article.document ||
-										page.draft.workingDraft.document ||
-										page.loadError.value) && (
-										<UiButton
-											disabled={
-												page.draft.writing() ||
-												page.loading.value ||
-												page.pendingLoad.value
-											}
-											onClick={page.reopen}
-										>
-											重新打开
-										</UiButton>
-									)}
-									<UiButton
-										data-action="save-copy"
-										disabled={
-											page.articleSaveBusy.value ||
-											page.pendingLoad.value ||
-											page.loading.value ||
-											(!!page.loadError.value &&
-												!page.draft.article.document &&
-												!page.draft.hasUnsavedArticle())
-										}
-										onClick={page.saveCopy}
-									>
-										另存为副本
-									</UiButton>
-									<UiButton
-										data-action="keep-draft"
-										loading={page.draft.workingDraft.saving}
-										disabled={
-											page.draft.writing() ||
-											page.loading.value ||
-											!!page.loadError.value ||
-											(page.draft.workingDraft.active &&
-												page.draft.workingDraft.deleted) ||
-												page.pendingLoad.value
-										}
-										onClick={page.keepDraft}
-									>
-										保持为草稿
-									</UiButton>
-								</>
+							{page.kind.value === 'template' && (
+								<UiButton data-action="save" disabled>
+									模板保存即将开放
+								</UiButton>
 							)}
-							<UiButton
-								data-action="save"
-								loading={page.draft.article.saving && page.kind.value === 'article'}
-								disabled={
-									page.kind.value === 'template' ||
-									page.articleSaveBusy.value ||
-									page.pendingLoad.value ||
-									page.loading.value ||
-									!!page.loadError.value ||
-									page.draft.article.deleted ||
-									page.draft.article.conflicted ||
-									(page.draft.workingDraft.active &&
-										page.draft.workingDraft.deleted)
-								}
-								onClick={page.save}
-							>
-								{page.kind.value === 'template' ? '模板保存即将开放' : '保存文章'}
-							</UiButton>
 						</div>
 					</div>
 					{page.archive.message.value && (
@@ -269,7 +203,50 @@ export default defineComponent({
 											}
 										/>
 									) : (
-										<div class="ui-notice editor-save-status">
+										<div
+											class={[
+												'ui-notice',
+												'editor-save-status',
+												{
+													'editor-save-status--saved': saved,
+													'editor-save-status--unsaved': unsaved,
+												},
+											]}
+										>
+											{(saved || unsaved) && (
+												<svg
+													class="editor-save-status-icon"
+													viewBox="0 0 24 24"
+													fill="currentColor"
+													aria-hidden="true"
+													focusable="false"
+												>
+													<circle cx="12" cy="12" r="10" />
+													{saved ? (
+														<path
+															d="m7.5 12 3 3 6-6"
+															fill="none"
+															stroke="#fff"
+															stroke-width="2"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													) : (
+														<>
+															<circle
+																cx="12.8"
+																cy="7.5"
+																r="1.2"
+																fill="#fff"
+															/>
+															<path
+																d="M11.2 10.1h2.3l-1.4 6.1h1.1l-.2 1.1H9.9l1.4-6h-1.1z"
+																fill="#fff"
+															/>
+														</>
+													)}
+												</svg>
+											)}
 											<span role="status">{page.saveStatus.value}</span>
 											<UiTooltip message="文章和服务器草稿分别保存；本机恢复快照不代表服务器保存成功。" />
 										</div>
@@ -456,6 +433,9 @@ export default defineComponent({
 								</details>
 							)}
 							<RichTextEditor
+								onReady={(editor) => {
+									editorContainer.value = editor.getContainer();
+								}}
 								imageKind={page.kind.value}
 								readonly={
 									page.loading.value ||
@@ -467,6 +447,58 @@ export default defineComponent({
 									page.html.value = html;
 								}}
 							/>
+							{page.kind.value === 'article' && (
+								<EditorActionBar editor={editorContainer.value}>
+									<UiButton
+										data-action="save-copy"
+										disabled={
+											page.articleSaveBusy.value ||
+											page.pendingLoad.value ||
+											page.loading.value ||
+											(!!page.loadError.value &&
+												!page.draft.article.document &&
+												!page.draft.hasUnsavedArticle())
+										}
+										onClick={page.saveCopy}
+									>
+										另存为副本
+									</UiButton>
+									<UiButton
+										data-action="keep-draft"
+										loading={page.draft.workingDraft.saving}
+										disabled={
+											page.draft.writing() ||
+											page.loading.value ||
+											!!page.loadError.value ||
+											(page.draft.workingDraft.active &&
+												page.draft.workingDraft.deleted) ||
+												page.pendingLoad.value
+										}
+										onClick={page.keepDraft}
+									>
+										保存草稿
+									</UiButton>
+
+									<UiButton
+										data-action="save"
+										variant="primary"
+										loading={page.draft.article.saving}
+										disabled={
+											page.articleSaveBusy.value ||
+											page.pendingLoad.value ||
+											page.loading.value ||
+											!!page.loadError.value ||
+											page.draft.article.deleted ||
+											page.draft.article.conflicted ||
+											(page.draft.workingDraft.active &&
+												page.draft.workingDraft.deleted)
+										}
+										onClick={page.save}
+									>
+										保存文章
+									</UiButton>
+								</EditorActionBar>
+							)}
 							<p class="editor-footnote">
 								选中文字可设置格式；行距与段前、段后间距作用于当前或选中的段落。支持
 								Ctrl / ⌘ + Z 撤销、Ctrl / ⌘ + Shift + Z 重做。

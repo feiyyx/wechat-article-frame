@@ -133,7 +133,7 @@ test('drafts replace the preview tab and the home entry opens the server draft l
 	expect(app.get('h1').text()).toBe('草稿列表');
 	expect(document.title).toBe('草稿列表 · 文章工作台');
 	expect(app.get('[data-state="empty"]').text()).toContain('还没有服务器草稿');
-	expect(app.get('[data-state="empty"]').text()).toContain('保持为草稿');
+	expect(app.get('[data-state="empty"]').text()).toContain('保存草稿');
 	expect(app.get('[data-action="new-article"]').attributes('disabled')).toBeUndefined();
 	await router.push('/preview');
 	await flushPromises();

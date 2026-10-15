@@ -410,7 +410,7 @@ export default defineComponent({
 											description={
 												page.deletedMode.value
 													? '删除的草稿会出现在这里，恢复后可继续编辑。'
-													: '在写文章页点击“保持为草稿”，保存后可从这里继续编辑。'
+													: '在写文章页点击“保存草稿”，保存后可从这里继续编辑。'
 											}
 										/>
 									)}

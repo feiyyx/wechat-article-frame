@@ -231,21 +231,36 @@ test('invalid or mismatched server data cannot replace a draft or enable saving 
 	expect(view.getComponent(RichTextEditor).props('readonly')).toBe(true);
 });
 
-test('new article confirmation protects edits and a confirmed new draft leaves the stored document untouched', async () => {
-	serveSaved();
+test('opening another article protects edits until confirmed and leaves the stored document untouched', async () => {
+	fetchMock.mockImplementation(async (url) => {
+		return response(
+			url === `/api/articles/${secondId}`
+				? {
+						...saved,
+						id: secondId,
+						name: '第二篇文章',
+						content: '<p>第二篇正文</p>',
+					}
+				: saved,
+		);
+	});
 	const { view, draft, router } = await open(`/editor?id=${firstId}`);
 	draft.update('article', '<p>新的未保存内容</p>');
-	const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
-	await view.get('[data-action="new-article"]').trigger('click');
+	await router.push(`/editor?id=${secondId}`);
+	await flushPromises();
+	await view.get('[role="alertdialog"] button').trigger('click');
+	await flushPromises();
 	expect(draft.drafts.article).toBe('<p>新的未保存内容</p>');
-	confirm.mockReturnValue(true);
-	await view.get('[data-action="new-article"]').trigger('click');
+	expect(draft.article.document?.id).toBe(firstId);
+	await router.push(`/editor?id=${secondId}`);
+	await flushPromises();
+	await view.get('[data-action="confirm-load"]').trigger('click');
 	await flushPromises();
 	await listRecovery();
 	await flushPromises();
-	expect(draft.article.document).toBeNull();
-	expect(draft.drafts.article).toBe('<p></p>');
-	expect(router.currentRoute.value.query.id).toBeUndefined();
+	expect(draft.article.document?.id).toBe(secondId);
+	expect(draft.drafts.article).toBe('<p>第二篇正文</p>');
+	expect(router.currentRoute.value.query.id).toBe(secondId);
 	expect(
 		fetchMock.mock.calls.filter(([, options]) => {
 			return options?.method;

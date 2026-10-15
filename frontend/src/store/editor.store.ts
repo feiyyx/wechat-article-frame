@@ -181,7 +181,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				this.workingDraft.failed = false;
 				this.workingDraft.message = this.workingDraft.active
 					? '这份草稿已删除。当前内容仍保留，可另存为文章，或在草稿列表恢复后重新打开。'
-					: '这份服务器草稿已删除，文章仍保留。可继续编辑文章，或重新保持为草稿。';
+					: '这份服务器草稿已删除，文章仍保留。可继续编辑文章，或再次保存草稿。';
 			}
 		},
 		markWorkingDraftRestored(metadata: DraftMetadata) {
@@ -535,7 +535,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				this.workingDraft.failed = false;
 				this.workingDraft.conflicted = false;
 				this.workingDraft.message =
-					'文章已保存，服务器草稿仍保留。再次保持为草稿时可确认覆盖，复用同一份草稿。';
+					'文章已保存，服务器草稿仍保留。再次保存草稿时可确认覆盖，复用同一份草稿。';
 			}
 			return true;
 		},

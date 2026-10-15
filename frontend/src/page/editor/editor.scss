@@ -10,6 +10,34 @@
 	flex-wrap: wrap;
 	gap: 10px;
 }
+.editor-action-bar {
+	position: fixed;
+	z-index: 30;
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-height: 52px;
+	padding: 8px 12px;
+	border: 1px solid #dce6dd;
+	border-radius: 0 0 10px 10px;
+	background: #fff;
+	box-shadow: 0 -3px 14px #213e3010;
+	visibility: hidden;
+	&--visible {
+		visibility: visible;
+	}
+	.ui-button {
+		padding: 6px 12px;
+		border-radius: 6px;
+		line-height: 18px;
+	}
+}
+.editor-page .tox-tinymce {
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
 .editor-preview-toggle {
 	display: inline-flex;
 	align-items: center;
@@ -102,7 +130,24 @@
 .editor-save-status {
 	display: flex;
 	align-items: center;
+	gap: 8px;
 	margin: 13px 0;
+	&.editor-save-status--saved {
+		color: #67c23a;
+		background: #f0f9eb;
+	}
+	&.editor-save-status--unsaved {
+		color: #409eff;
+		background: #a0cfff;
+	}
+	.ui-tooltip {
+		margin-left: 0;
+	}
+}
+.editor-save-status-icon {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
 }
 .draft-overwrite-time {
 	color: #68776d;
@@ -280,18 +325,6 @@
 	border: 1px solid #dce6df;
 	border-radius: 8px;
 	background: #f7faf8;
-	&__controls {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-	&__controls label {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 14px;
-	}
 	&__tasks {
 		padding-left: 20px;
 		margin-bottom: 0;

@@ -104,42 +104,17 @@ export default defineComponent({
 					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
 					<ArticleCopy state={state.copy} />
 					{images && (
-						<section class="editor-images" aria-label="本地图片">
-							<div class="editor-images__controls">
-								<UiButton
-									disabled={props.readonly || state.loading.value}
-									onClick={() => {
-										return images.choose();
-									}}
-								>
-									选择本地图片
-								</UiButton>
-								<input
-									ref={images.input}
-									type="file"
-									accept="image/jpeg,image/png,image/webp,image/gif"
-									hidden
-									aria-label="选择图片文件"
-									onChange={images.selected}
-								/>
-								<label>
-									<input
-										type="checkbox"
-										checked={images.lossless.value}
-										disabled={props.readonly}
-										onChange={(event) => {
-											images.lossless.value = (
-												event.target as HTMLInputElement
-											).checked;
-										}}
-									/>{' '}
-									保真模式（截图 / 文字）
-								</label>
-							</div>
-							<p class="editor-footnote">
-								支持 JPEG、PNG、WebP、GIF，选择上限 20
-								MiB。粘贴中可读取的图片自动上传；手动输入的外链依赖原站。选中图片可调整宽度、对齐或删除。
-							</p>
+						<input
+							ref={images.input}
+							type="file"
+							accept="image/jpeg,image/png,image/webp,image/gif"
+							hidden
+							aria-label="替换图片文件"
+							onChange={images.selected}
+						/>
+					)}
+					{images?.hasStatus.value && (
+						<section class="editor-images" aria-label="图片处理状态">
 							{(images.error.value || images.takeover.error.value) && (
 								<UiNotice
 									tone="error"

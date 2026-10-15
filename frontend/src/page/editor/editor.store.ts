@@ -638,38 +638,6 @@ export function useEditorPage() {
 			await load(true);
 		}
 	}
-	async function newArticle() {
-		if (draft.writing() || loading.value || pendingLoad.value || pendingDraft.value) {
-			return;
-		}
-		if (
-			draft.hasUnsavedEditing() &&
-			!window.confirm('当前文章有未保存内容，新建文章将替换当前草稿。是否继续？')
-		) {
-			return;
-		}
-		if (!(await checkpointBeforeReplace())) {
-			return;
-		}
-		draft.newArticle();
-		recovery.message.value = '';
-		await router.replace({ path: '/editor', query: { kind: 'article' } });
-	}
-	async function reopen() {
-		if (draft.writing() || pendingDraft.value) {
-			return;
-		}
-		if (
-			draft.hasUnsavedEditing() &&
-			!window.confirm('重新打开会替换当前未保存修改。是否读取最近保存的版本？')
-		) {
-			return;
-		}
-		if (!(await checkpointBeforeReplace())) {
-			return;
-		}
-		await load(true);
-	}
 	async function checkpointBeforeReplace() {
 		const before = draft.articleEditingFingerprint();
 		const generation = draft.article.generation;
@@ -726,8 +694,6 @@ export function useEditorPage() {
 		pendingLoad,
 		cancelLoad,
 		confirmLoad,
-		newArticle,
-		reopen,
 		updateMetadata,
 		title,
 		html,

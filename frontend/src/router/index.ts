@@ -36,7 +36,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory('/')) 
 			},
 			{ path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound },
 		],
-		scrollBehavior: () => {
+		scrollBehavior: (to, from) => {
+			if (
+				to.path === '/editor' &&
+				from.path === '/editor' &&
+				(to.query.kind === 'template') === (from.query.kind === 'template')
+			) {
+				return false;
+			}
 			return { top: 0 };
 		},
 	});

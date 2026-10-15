@@ -10,6 +10,7 @@ import { useImageTakeover, type ImageImport } from './image-takeover.store';
 import { observePreviewImages } from '../preview/preview-images';
 import { useImageStore, type ImageKind, type ImageTask } from '../../store/image.store';
 import { imageLimits, imageUrl } from '../../../../backend/app/lib/image-policy';
+import { configureImageDialog } from './image-dialog';
 
 export function useEditorImages(
 	kind: () => ImageKind,
@@ -22,12 +23,12 @@ export function useEditorImages(
 	const error = ref('');
 	const input = ref<HTMLInputElement>();
 	let editor: Editor | undefined;
-	let picker: ((url: string, metadata: { alt: string }) => void) | undefined;
 	let pickerContext = images[kind()];
 	let disposed = false;
 	let clipboardFiles: File[] = [];
 	let replacement: { image: HTMLImageElement; source: string } | undefined;
 	let fallback: ReturnType<typeof observePreviewImages> | undefined;
+	let releaseDialog: (() => void) | undefined;
 	const takeover = useImageTakeover(
 		kind,
 		() => {
@@ -64,6 +65,16 @@ export function useEditorImages(
 				sources.has(task.src) || (task.resource && sources.has(imageUrl(task.resource.id)))
 			);
 		});
+	});
+	const hasStatus = computed(() => {
+		return Boolean(
+			error.value ||
+			takeover.error.value ||
+			visible.value.length ||
+			takeover.imports.value.some((job) => {
+				return job.status !== 'complete' && takeover.present(job).length > 0;
+			}),
+		);
 	});
 	function updateHistory() {
 		for (const level of editor?.undoManager.data ?? []) {
@@ -118,14 +129,11 @@ export function useEditorImages(
 		refresh,
 		{ flush: 'post' },
 	);
-	function choose(callback?: typeof picker) {
+	function choose() {
 		if (readonly() || !editor?.initialized) {
 			return;
 		}
-		if (!callback) {
-			replacement = undefined;
-		}
-		picker = callback;
+		replacement = undefined;
 		pickerContext = images[kind()];
 		input.value?.click();
 	}
@@ -186,9 +194,6 @@ export function useEditorImages(
 			});
 			replacement = undefined;
 			publish(editor.getContent());
-		} else if (picker) {
-			picker(task.src, { alt: task.name });
-			picker = undefined;
 		} else {
 			const image = document.createElement('img');
 			image.src = task.src;
@@ -210,12 +215,7 @@ export function useEditorImages(
 			clipboardFiles = [];
 			return takeover.preparePaste(html, files);
 		},
-		file_picker_types: 'image',
-		file_picker_callback: (callback) => {
-			return choose(callback);
-		},
-		// One local picker owns uploads. This hook also supports TinyMCE's Blob flow,
-		// pasted bytes are owned by the same processing pipeline.
+		// Native image-dialog uploads use the same compression and storage pipeline.
 		images_upload_handler: async (blobInfo) => {
 			const task =
 				images[kind()].tasks.find((value) => {
@@ -230,7 +230,8 @@ export function useEditorImages(
 				);
 			return images.process(kind(), task);
 		},
-		image_uploadtab: false,
+		image_uploadtab: true,
+		images_file_types: 'jpeg,jpg,jpe,jfif,png,webp,gif',
 	};
 	function bind(value: Editor) {
 		if (editor === value) {
@@ -308,6 +309,14 @@ export function useEditorImages(
 			true,
 		);
 		value.on('init', () => {
+			releaseDialog = configureImageDialog(value.windowManager, {
+				getLossless: () => {
+					return lossless.value;
+				},
+				setLossless: (enabled) => {
+					lossless.value = enabled;
+				},
+			});
 			fallback = observePreviewImages(value.getBody(), {
 				editor: true,
 				replace: replaceImage,
@@ -320,6 +329,7 @@ export function useEditorImages(
 	}
 	onBeforeUnmount(() => {
 		disposed = true;
+		releaseDialog?.();
 		fallback?.release();
 		editor = undefined;
 	});
@@ -331,6 +341,7 @@ export function useEditorImages(
 		error,
 		input,
 		visible,
+		hasStatus,
 		hooks,
 		bind,
 		choose,
