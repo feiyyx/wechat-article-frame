@@ -23,6 +23,16 @@
 	font-size: 13px;
 	white-space: nowrap;
 }
+.preview-page-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+.preview-list-link {
+	color: #176b50;
+	font-size: 13px;
+}
 .standalone-preview {
 	max-width: 580px;
 	padding: 28px;

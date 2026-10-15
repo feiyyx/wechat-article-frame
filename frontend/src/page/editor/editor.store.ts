@@ -14,6 +14,7 @@ import { useEditorDraftStore } from '../../store/editor.store';
 import { useImageStore } from '../../store/image.store';
 import { waitImageImports, hasImageImports } from '../../component/editor/image-imports';
 import { usePreviewSettingsStore } from '../../store/preview.store';
+import { usePreviewSessionStore } from '../../store/preview-session.store';
 import { readArticle, saveArticle, ArticleRequestError } from '../../request/article';
 import { readDraft, saveDraft, readArticleDrafts } from '../../request/draft';
 import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draft-document';
@@ -27,6 +28,7 @@ export function useEditorPage() {
 	const draft = useEditorDraftStore();
 	draft.ensureWorkingDraft();
 	const previewSettings = usePreviewSettingsStore();
+	const previewSession = usePreviewSessionStore();
 	const previewOpen = computed(() => {
 		return previewSettings.editorPreviewOpen;
 	});
@@ -127,7 +129,14 @@ export function useEditorPage() {
 		await recovery.flush();
 		return true;
 	}
-	onBeforeRouteLeave(leave);
+	onBeforeRouteLeave(async (to) => {
+		// Both preview routes leave the working document and its save baselines in memory.
+		if (to.name === 'preview' || to.name === 'article-preview') {
+			await recovery.flush();
+			return true;
+		}
+		return leave();
+	});
 	onBeforeRouteUpdate(async (to, from) => {
 		if ((to.query.kind === 'template') !== (from.query.kind === 'template')) {
 			return leave();
@@ -317,6 +326,17 @@ export function useEditorPage() {
 			void load();
 		},
 		{ immediate: true },
+	);
+	watch(
+		() => {
+			return [kind.value, loading.value, pendingLoad.value, loadError.value];
+		},
+		() => {
+			if (!loading.value && !pendingLoad.value && !loadError.value) {
+				previewSession.remember(kind.value);
+			}
+		},
+		{ immediate: true, flush: 'post' },
 	);
 	onBeforeUnmount(() => {
 		disposed = true;

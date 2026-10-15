@@ -29,6 +29,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory('/')) 
 				};
 			}),
 			{ path: '/preview', name: 'preview', component: PreviewPage },
+			{ path: '/preview/:id', name: 'article-preview', component: PreviewPage },
 			{
 				path: '/dev/editor-compatibility',
 				name: 'editor-compatibility',

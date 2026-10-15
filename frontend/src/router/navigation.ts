@@ -41,6 +41,9 @@ export function getPageTitle(name: unknown, kind: unknown): string {
 	if (name === 'preview') {
 		return kind === 'template' ? '模板预览' : '文章预览';
 	}
+	if (name === 'article-preview') {
+		return '已保存文章预览';
+	}
 	const titles: Record<string, string> = {
 		home: '首页',
 		articles: '文章列表',
