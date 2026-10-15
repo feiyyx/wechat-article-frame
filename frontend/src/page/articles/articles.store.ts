@@ -19,6 +19,8 @@ import { useArticleListPreview } from './articles-preview.store';
 import { exportSavedArticle } from '../../request/archive';
 import { downloadArchive } from '../../component/editor/archive-download';
 import { downloadBodyBackup } from '../../component/editor/editor-backup';
+import { useArchiveImport } from './articles-import.store';
+import { articleMetadata } from '../../../../backend/app/lib/article-fields';
 
 type ArticleAction = { kind: 'new' } | { kind: 'open'; article: ArticleMetadata };
 
@@ -54,8 +56,24 @@ export function useArticlesPage() {
 	let openController: AbortController | undefined;
 	const busy = computed(() => {
 		return (
-			draft.writing() || renaming.value || Boolean(opening.value) || Boolean(mutating.value)
+			draft.writing() ||
+			renaming.value ||
+			Boolean(opening.value) ||
+			Boolean(mutating.value) ||
+			importer.busy.value
 		);
+	});
+	const importer = useArchiveImport(async (document) => {
+		if (disposed) {
+			return;
+		}
+		if (deletedMode.value) {
+			await router.replace({ path: '/articles' });
+		}
+		await refresh();
+		if (!disposed) {
+			await preview.select(articleMetadata(document));
+		}
 	});
 	async function exportArticle(article: ArticleMetadata) {
 		if (exporting.value) {
@@ -405,6 +423,7 @@ export function useArticlesPage() {
 		{ immediate: true },
 	);
 	return {
+		importer,
 		exporting,
 		exportArticle,
 		exportFallback,

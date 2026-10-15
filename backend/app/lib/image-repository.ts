@@ -117,6 +117,16 @@ export class ImageRepository {
 			);
 		}
 	}
+	async prepare(bytes: Buffer): Promise<ImageResource> {
+		if (!bytes.length || bytes.length > imageLimits.outputBytes) {
+			throw new ApiError(
+				413,
+				'IMAGE_TOO_LARGE',
+				'图片须为 1 字节～10 MiB，请使用完整的已优化图片。',
+			);
+		}
+		return this.describe(bytes, randomUUID());
+	}
 	async upload(bytes: Buffer): Promise<ImageResource> {
 		if (!bytes.length || bytes.length > imageLimits.outputBytes) {
 			throw new ApiError(

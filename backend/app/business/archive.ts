@@ -9,8 +9,66 @@ import { imageIdFromUrl } from '../lib/image-resource';
 import { cleanArticleUrl } from '../lib/article-html';
 import { archiveMaxBytes } from '../lib/archive-policy';
 import { ApiError } from '../lib/api-error';
+import type { IncomingMessage } from 'node:http';
+import { createArticleHtmlCleaner } from '../lib/article-html';
+import { imageUrl, imageIdFromUrl as imageId } from '../lib/image-policy';
 
 export default class ArchiveBusiness extends Service {
+	async restore(stream: IncomingMessage) {
+		return this.service.archive.restore(stream, (source) => {
+			if (source.type !== 'article') {
+				throw new ApiError(
+					422,
+					'ARCHIVE_TYPE_UNSUPPORTED',
+					'这是模板文档包。模板导入入口尚未开放，请选择文章文档包。',
+				);
+			}
+			const input = articleInput({ ...source, type: 'article' });
+			return (resources) => {
+				const dom = new JSDOM('');
+				try {
+					const body = dom.window.document.createElement('template');
+					body.innerHTML = input.content;
+					const paths = new Map(
+						source.resources.map((resource, index) => {
+							return [resource.path, resources[index]!];
+						}),
+					);
+					for (const image of body.content.querySelectorAll('img')) {
+						const resource = paths.get(
+							cleanArticleUrl(image.getAttribute('src') ?? '', true),
+						);
+						if (resource) {
+							image.setAttribute('src', imageUrl(resource.id));
+						}
+					}
+					const cleaned = createArticleHtmlCleaner(dom.window)(body.innerHTML).html;
+					body.innerHTML = cleaned;
+					const referenced = new Set(
+						Array.from(body.content.querySelectorAll('img'), (image) => {
+							return imageId(image.getAttribute('src') ?? '');
+						}),
+					);
+					const used = resources.filter((resource) => {
+						return referenced.has(resource.id);
+					});
+					const now = new Date().toISOString();
+					return {
+						...input,
+						content: persistentArticleContent(cleaned, used),
+						resources: used,
+						id: randomUUID(),
+						deletedAt: null,
+						revision: 1,
+						createdAt: now,
+						updatedAt: now,
+					};
+				} finally {
+					dom.window.close();
+				}
+			};
+		});
+	}
 	async saved(id: string, deleted: boolean) {
 		const document = await this.ctx.business.article.read(id, deleted);
 		return this.current(articleInput(document));

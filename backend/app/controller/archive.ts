@@ -2,8 +2,21 @@ import { Controller } from 'egg';
 import { archiveInputSchema } from '../lib/archive-document';
 import { articleIdSchema } from '../lib/article-document';
 import { validateDocument, documentDeletedQuery } from '../lib/document-validation';
+import { ApiError } from '../lib/api-error';
 
 export default class ArchiveController extends Controller {
+	async restore() {
+		if (!this.ctx.is('application/octet-stream')) {
+			throw new ApiError(
+				415,
+				'INVALID_ARCHIVE_REQUEST',
+				'请选择 ZIP 文档包并使用二进制上传。',
+			);
+		}
+		const data = await this.ctx.business.archive.restore(this.ctx.req);
+		this.ctx.status = 201;
+		this.ctx.body = { success: true, data };
+	}
 	async current() {
 		const input = validateDocument(archiveInputSchema, this.ctx.request.body, '导出文档');
 		this.respond(await this.ctx.business.archive.current(input));

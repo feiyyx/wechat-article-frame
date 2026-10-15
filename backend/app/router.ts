@@ -2,6 +2,7 @@ import type { Application } from 'egg';
 
 export default (app: Application) => {
 	app.router.post('/api/archives/export', app.controller.archive.current);
+	app.router.post('/api/archives/import', app.controller.archive.restore);
 	app.router.get('/api/articles/:id/export', app.controller.archive.saved);
 	app.router.post('/api/images', app.controller.image.upload);
 	app.router.get('/api/images/:id/metadata', app.controller.image.metadata);
