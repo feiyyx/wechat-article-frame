@@ -14,6 +14,8 @@ import {
 import type { RecoverySnapshot } from '../../component/editor/recovery-format';
 import { readArticle } from '../../request/article';
 import { readDraft } from '../../request/draft';
+import { readTemplate } from '../../request/template';
+import type { TemplateDocument } from '../../../../backend/app/lib/template-document';
 import { cleanArticleHtml } from '../../component/editor/sanitize-html';
 import { downloadBodyBackup } from '../../component/editor/editor-backup';
 import type { ArticleDocument } from '../../../../backend/app/lib/article-document';
@@ -48,7 +50,7 @@ export function useEditorRecovery(options: {
 				? draft.workingDraft.document
 				: draft.article.document;
 			return options.kind() === 'template'
-				? 'template'
+				? `template:${draft.template.generation}:${draft.template.document?.id ?? ''}`
 				: `${draft.article.generation}:${document?.id ?? ''}`;
 		},
 		() => {
@@ -84,7 +86,10 @@ export function useEditorRecovery(options: {
 	function capture(): RecoverySnapshot {
 		const kind = options.kind();
 		const working = kind === 'article' && draft.workingDraft.active ? draft.workingDraft : null;
-		const document = kind === 'article' ? (working?.document ?? draft.article.document) : null;
+		const document =
+			kind === 'article'
+				? (working?.document ?? draft.article.document)
+				: draft.template.document;
 		const templateContent = cleanArticleHtml(
 			useImageStore().normalize('template', draft.drafts.template),
 		).html;
@@ -92,24 +97,27 @@ export function useEditorRecovery(options: {
 			kind === 'article'
 				? draft.workingSnapshot()
 				: {
-						...draft.workingSnapshot(),
-						name: draft.titles.template,
+						...draft.templateSnapshot(),
+						type: 'article-draft',
 						content: templateContent,
 						resources: referencedImages(
 							templateContent,
 							useImageStore().template.resources,
 						),
-						title: '',
-						summary: '',
-						author: '',
-						previewDate: null,
 						sourceArticleId: null,
 						sourceArticleRevision: null,
 					};
 		const articleBaseline = draft.article.baseline;
 		const baseline =
 			kind === 'template'
-				? null
+				? draft.template.baseline
+					? {
+							...draft.template.baseline,
+							type: 'article-draft' as const,
+							sourceArticleId: null,
+							sourceArticleRevision: null,
+						}
+					: null
 				: working
 					? working.baseline
 					: articleBaseline
@@ -135,7 +143,7 @@ export function useEditorRecovery(options: {
 			: null;
 		return {
 			formatVersion: 1,
-			id: `${sessionId}:${kind}:${kind === 'article' ? draft.article.generation : 0}`,
+			id: `${sessionId}:${kind}:${draft[kind].generation}`,
 			sessionId,
 			kind,
 			editable,
@@ -285,6 +293,7 @@ export function useEditorRecovery(options: {
 		const before = fingerprint();
 		let article: ArticleDocument | undefined;
 		let working: DraftDocument | undefined;
+		let template: TemplateDocument | undefined;
 		let protection = '';
 		try {
 			if (draft.hasUnsavedEditing(options.kind()) && !(await flush())) {
@@ -294,7 +303,12 @@ export function useEditorRecovery(options: {
 			}
 			if (snapshot.target) {
 				try {
-					if (snapshot.target.type === 'article-draft') {
+					if (snapshot.target.type === 'template') {
+						template = await readTemplate(snapshot.target.id);
+						if (template.revision !== snapshot.target.revision) {
+							protection = '服务器模板已有新修订。';
+						}
+					} else if (snapshot.target.type === 'article-draft') {
 						working = await readDraft(snapshot.target.id);
 						if (working.revision !== snapshot.target.revision) {
 							protection = '服务器草稿已有新修订。';
@@ -362,6 +376,39 @@ export function useEditorRecovery(options: {
 					draft.article.failed = true;
 					draft.article.message =
 						protection + ' 已恢复本机内容并暂停普通写入，请重新打开核对或另存为副本。';
+				}
+			}
+			if (snapshot.kind === 'template') {
+				if (target?.type === 'template') {
+					const {
+						sourceArticleId: _sourceId,
+						sourceArticleRevision: _sourceRevision,
+						...editable
+					} = base;
+					draft.openTemplate(
+						!protection && template
+							? template
+							: {
+									...editable,
+									...target,
+									type: 'template',
+									deletedAt: null,
+								},
+					);
+				} else {
+					draft.newTemplate();
+				}
+				draft.template.metadata = {
+					title: snapshot.editable.title,
+					summary: snapshot.editable.summary,
+					author: snapshot.editable.author,
+					previewDate: snapshot.editable.previewDate,
+				};
+				if (protection) {
+					draft.template.conflicted = true;
+					draft.template.failed = true;
+					draft.template.message =
+						protection + ' 已恢复本机内容并暂停普通保存，请下载备份后重新读取核对。';
 				}
 			}
 			const restored = useImageStore().recover(

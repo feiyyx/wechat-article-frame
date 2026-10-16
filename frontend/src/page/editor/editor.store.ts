@@ -21,6 +21,7 @@ import type { DraftInput, DraftMetadata } from '../../../../backend/app/lib/draf
 import { useDraftAutosave } from './draft-autosave.store';
 import { useEditorRecovery } from './editor-recovery.store';
 import { useEditorExport } from './editor-export.store';
+import { useTemplatePersistence } from './editor-template.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -54,6 +55,9 @@ export function useEditorPage() {
 	const kind = computed(() => {
 		return route.query.kind === 'template' ? 'template' : 'article';
 	});
+	const metadata = computed(() => {
+		return draft[kind.value].metadata;
+	});
 	const title = computed(() => {
 		return kind.value === 'template' ? '编辑模板' : '写文章';
 	});
@@ -82,7 +86,7 @@ export function useEditorPage() {
 	});
 	const previewTitle = computed(() => {
 		return (
-			(kind.value === 'article' ? draft.article.metadata.title.trim() : '') ||
+			metadata.value.title.trim() ||
 			documentTitle.value.trim() ||
 			(kind.value === 'template' ? '模板标题' : '文章标题')
 		);
@@ -105,6 +109,11 @@ export function useEditorPage() {
 			return kind.value;
 		},
 		context: () => {
+			if (kind.value === 'template') {
+				return typeof route.query.id === 'string'
+					? `template:${route.query.id}`
+					: 'new:template';
+			}
 			return typeof route.query.draftId === 'string'
 				? `article-draft:${route.query.draftId}`
 				: typeof route.query.id === 'string'
@@ -114,6 +123,15 @@ export function useEditorPage() {
 		available: () => {
 			return !loading.value && !pendingLoad.value && !loadError.value;
 		},
+	});
+	const template = useTemplatePersistence({
+		active: () => {
+			return kind.value === 'template';
+		},
+		loading,
+		error: loadError,
+		pending: pendingLoad,
+		checkpoint: checkpointBeforeReplace,
 	});
 	async function leave() {
 		if (!draft.hasUnsavedEditing(kind.value)) {
@@ -195,6 +213,17 @@ export function useEditorPage() {
 		checkOnReturn: draft.workingDraft.active,
 	});
 	const saveStatus = computed(() => {
+		if (kind.value === 'template') {
+			return draft.template.deleted
+				? '已删除'
+				: draft.template.saving
+					? '保存中'
+					: draft.template.failed
+						? '保存失败'
+						: draft.templateDirty()
+							? '未保存'
+							: '已保存';
+		}
 		return draft.article.deleted
 			? '已删除'
 			: draft.article.saving
@@ -221,6 +250,7 @@ export function useEditorPage() {
 							: `草稿于 ${elapsed.value} 秒前保存`;
 	});
 	async function load(force = false) {
+		template.cancelRead();
 		pendingDraft.value = null;
 		dismissDraftSuccess();
 		loadController?.abort();
@@ -229,9 +259,7 @@ export function useEditorPage() {
 		loading.value = false;
 		pendingLoad.value = false;
 		if (kind.value !== 'article') {
-			if (route.query.id !== undefined || route.query.draftId !== undefined) {
-				loadError.value = '模板读取尚未开放，请通过文章模式打开已保存文章。';
-			}
+			await template.load(force);
 			return;
 		}
 		const id = route.query.id;
@@ -320,7 +348,7 @@ export function useEditorPage() {
 	}
 	watch(
 		() => {
-			return [kind.value, route.query.id, route.query.draftId];
+			return [kind.value, route.query.id, route.query.draftId, route.query.new];
 		},
 		() => {
 			void load();
@@ -473,6 +501,10 @@ export function useEditorPage() {
 		}
 	}
 	async function save() {
+		if (kind.value === 'template') {
+			await template.save();
+			return;
+		}
 		await persist(false);
 	}
 	async function saveCopy() {
@@ -641,6 +673,16 @@ export function useEditorPage() {
 	}
 	async function cancelLoad() {
 		pendingLoad.value = false;
+		if (kind.value === 'template') {
+			await router.replace({
+				path: '/editor',
+				query: {
+					kind: 'template',
+					...(draft.template.document ? { id: draft.template.document.id } : {}),
+				},
+			});
+			return;
+		}
 		const working = draft.workingDraft;
 		const query =
 			working.active && working.document
@@ -659,15 +701,26 @@ export function useEditorPage() {
 		}
 	}
 	async function checkpointBeforeReplace() {
-		const before = draft.articleEditingFingerprint();
-		const generation = draft.article.generation;
+		const targetKind = kind.value;
+		const fingerprint = () => {
+			return targetKind === 'article'
+				? draft.articleEditingFingerprint()
+				: draft.templateEditingFingerprint();
+		};
+		const before = fingerprint();
+		const generation = draft[targetKind].generation;
 		const epoch = loadEpoch;
 		await recovery.flush();
-		if (disposed || epoch !== loadEpoch || generation !== draft.article.generation) {
+		if (
+			disposed ||
+			epoch !== loadEpoch ||
+			targetKind !== kind.value ||
+			generation !== draft[targetKind].generation
+		) {
 			return false;
 		}
-		if (before !== draft.articleEditingFingerprint()) {
-			draft.article.message = '备份期间有新输入或文档变化，已取消替换并保留当前内容。';
+		if (before !== fingerprint()) {
+			draft[targetKind].message = '备份期间有新输入或文档变化，已取消替换并保留当前内容。';
 			return false;
 		}
 		return true;
@@ -675,9 +728,9 @@ export function useEditorPage() {
 	function updateMetadata(field: 'title' | 'author' | 'previewDate', event: Event) {
 		if (event.target instanceof HTMLInputElement) {
 			if (field === 'previewDate') {
-				draft.article.metadata.previewDate = event.target.value || null;
+				metadata.value.previewDate = event.target.value || null;
 			} else {
-				draft.article.metadata[field] = event.target.value;
+				metadata.value[field] = event.target.value;
 			}
 		}
 	}
@@ -693,6 +746,10 @@ export function useEditorPage() {
 		};
 	};
 	return {
+		metadata,
+		reloadTemplate: () => {
+			pendingLoad.value = true;
+		},
 		draft,
 		archive,
 		recovery,

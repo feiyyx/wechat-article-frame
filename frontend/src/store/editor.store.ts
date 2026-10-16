@@ -1,4 +1,6 @@
 import { defineStore } from 'pinia';
+import type { TemplateDocument, TemplateInput } from '../../../backend/app/lib/template-document';
+import { templateInput } from '../../../backend/app/lib/template-fields';
 import type {
 	ArticleDocument,
 	ArticleInput,
@@ -81,6 +83,24 @@ function canonical(input: ArticleInput): ArticleInput {
 	};
 }
 
+function canonicalTemplate(input: TemplateInput): TemplateInput {
+	return { ...canonical({ ...input, type: 'article' }), type: 'template' };
+}
+
+function templateState() {
+	return {
+		document: null as TemplateDocument | null,
+		baseline: null as TemplateInput | null,
+		metadata: emptyMetadata(),
+		generation: 0,
+		saving: false,
+		failed: false,
+		conflicted: false,
+		deleted: false,
+		message: '',
+	};
+}
+
 function workingState() {
 	return {
 		document: null as DraftDocument | null,
@@ -116,6 +136,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			},
 			titles: { article: '', template: '' },
 			workingDraft: workingState(),
+			template: templateState(),
 			article: {
 				draftState: null as DraftList | null,
 				document: null as ArticleDocument | null,
@@ -132,6 +153,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 	},
 	actions: {
 		ensureWorkingDraft() {
+			this.template ??= templateState();
 			this.article.conflicted ??= false;
 			this.workingDraft ??= workingState();
 			this.workingDraft.deleting ??= false;
@@ -142,6 +164,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		writing(): boolean {
 			return (
+				this.template.saving ||
 				this.article.saving ||
 				Boolean(this.workingDraft?.saving || this.workingDraft?.deleting)
 			);
@@ -223,18 +246,30 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		hasUnsavedEditing(kind: 'article' | 'template' = 'article'): boolean {
 			if (kind === 'template') {
+				if (this.template.baseline) {
+					return this.templateDirty();
+				}
+				const input = this.templateSnapshot();
 				return Boolean(
-					this.titles.template.trim() ||
-					initialBody(
-						cleanArticleHtml(
-							normalizeImportedHtml(this.drafts.template, { standalone: true }),
-						).html,
-					) !==
-					initialBody(
-						cleanArticleHtml(
-							normalizeImportedHtml(initialTemplateContent, { standalone: true }),
-						).html,
-					),
+					input.name ||
+					input.title ||
+					input.summary ||
+					input.author ||
+					input.previewDate ||
+					(input.content !== '' &&
+						input.content !== '<p></p>' &&
+						initialBody(
+							cleanArticleHtml(
+								normalizeImportedHtml(this.drafts.template, { standalone: true }),
+							).html,
+						) !==
+						initialBody(
+							cleanArticleHtml(
+								normalizeImportedHtml(initialTemplateContent, {
+									standalone: true,
+								}),
+							).html,
+						)),
 				);
 			}
 			return this.workingDraft?.active && this.workingDraft.baseline
@@ -356,6 +391,78 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		},
 		update(kind: 'article' | 'template', html: string) {
 			this.drafts[kind] = useImageStore().normalize(kind, html);
+		},
+		templateSnapshot(): TemplateInput {
+			const images = useImageStore();
+			const content = images.normalize('template', this.drafts.template);
+			return canonicalTemplate({
+				formatVersion: 1,
+				type: 'template',
+				name: this.titles.template,
+				...this.template.metadata,
+				content,
+				styleVersion: articleStyleVersion,
+				status: 'draft',
+				resources: referencedImages(content, images.template.resources),
+			});
+		},
+		templateDirty(): boolean {
+			return (
+				!this.template.baseline ||
+				JSON.stringify(this.templateSnapshot()) !== JSON.stringify(this.template.baseline)
+			);
+		},
+		templateEditingFingerprint(): string {
+			return JSON.stringify(this.templateSnapshot());
+		},
+		newTemplate() {
+			const generation = this.template.generation + 1;
+			this.template = { ...templateState(), generation, saving: this.template.saving };
+			this.titles.template = '';
+			this.drafts.template = '<p></p>';
+			useImageStore().reset('template', String(generation));
+		},
+		openTemplate(document: TemplateDocument) {
+			this.newTemplate();
+			this.template.document = document;
+			this.template.baseline = canonicalTemplate(templateInput(document));
+			this.template.metadata = {
+				title: document.title,
+				summary: document.summary,
+				author: document.author,
+				previewDate: document.previewDate,
+			};
+			this.titles.template = document.name;
+			this.drafts.template = document.content;
+			useImageStore().template.resources = [...document.resources];
+		},
+		acceptTemplateSave(document: TemplateDocument, sent: TemplateInput, generation: number) {
+			if (this.template.generation !== generation) {
+				return false;
+			}
+			const unchanged = JSON.stringify(this.templateSnapshot()) === JSON.stringify(sent);
+			this.template.document = document;
+			this.template.baseline = canonicalTemplate(templateInput(document));
+			if (unchanged) {
+				this.titles.template = document.name;
+				this.drafts.template = document.content;
+				this.template.metadata = {
+					title: document.title,
+					summary: document.summary,
+					author: document.author,
+					previewDate: document.previewDate,
+				};
+				for (const resource of document.resources) {
+					useImageStore().register('template', resource);
+				}
+			}
+			this.template.failed = false;
+			this.template.conflicted = false;
+			this.template.deleted = false;
+			this.template.message = unchanged
+				? '模板已保存到本地服务器。'
+				: '已保存发起请求时的模板，之后的修改仍未保存。';
+			return true;
 		},
 		articleSnapshot(): ArticleInput {
 			return canonical({

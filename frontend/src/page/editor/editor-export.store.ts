@@ -43,19 +43,7 @@ export function useEditorExport(kind: () => ImageKind) {
 		const input: ArchiveInput =
 			targetKind === 'article'
 				? { ...draft.articleSnapshot(), content: captured }
-				: {
-						formatVersion: 1,
-						type: 'template',
-						name: draft.titles.template,
-						title: '',
-						summary: '',
-						author: '',
-						previewDate: null,
-						content: captured,
-						styleVersion: 1,
-						status: 'draft',
-						resources: [],
-					};
+				: { ...draft.templateSnapshot(), content: captured };
 		input.name = input.name.trim() || (targetKind === 'template' ? '未命名模板' : '未命名文章');
 		const current = ++epoch;
 		controller = new AbortController();

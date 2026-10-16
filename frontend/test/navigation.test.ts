@@ -99,7 +99,8 @@ test('template editor and readonly preview can be opened directly', async () => 
 	const { app, router } = await openApp('/editor?kind=template');
 	expect(app.get('h1').text()).toBe('编辑模板');
 	expect(document.title).toBe('编辑模板 · 文章工作台');
-	expect(app.get('[data-action="save"]').attributes('disabled')).toBeDefined();
+	expect(app.get('[data-action="save"]').attributes('disabled')).toBeUndefined();
+	expect(app.get('[data-action="save"]').text()).toBe('保存模板');
 	await router.push('/preview?kind=template');
 	await flushPromises();
 	expect(app.get('h1').text()).toBe('模板预览');

@@ -9,7 +9,7 @@ import { RouterLink } from 'vue-router';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
-import UiTooltip from '../../component/ui/tooltip';
+import EditorSaveStatus from './editor-save-status';
 import UiDialog from '../../component/ui/dialog';
 import EditorRecovery from './editor-recovery';
 import EditorActionBar from './editor-action-bar';
@@ -30,8 +30,6 @@ export default defineComponent({
 			}
 		});
 		return () => {
-			const saved = page.saveStatus.value === '已保存';
-			const unsaved = page.saveStatus.value === '未保存';
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
 					<EditorRecovery
@@ -120,11 +118,6 @@ export default defineComponent({
 									<span class="editor-preview-toggle-thumb" />
 								</span>
 							</button>
-							{page.kind.value === 'template' && (
-								<UiButton data-action="save" disabled>
-									模板保存即将开放
-								</UiButton>
-							)}
 						</div>
 					</div>
 					{page.archive.message.value && (
@@ -203,53 +196,7 @@ export default defineComponent({
 											}
 										/>
 									) : (
-										<div
-											class={[
-												'ui-notice',
-												'editor-save-status',
-												{
-													'editor-save-status--saved': saved,
-													'editor-save-status--unsaved': unsaved,
-												},
-											]}
-										>
-											{(saved || unsaved) && (
-												<svg
-													class="editor-save-status-icon"
-													viewBox="0 0 24 24"
-													fill="currentColor"
-													aria-hidden="true"
-													focusable="false"
-												>
-													<circle cx="12" cy="12" r="10" />
-													{saved ? (
-														<path
-															d="m7.5 12 3 3 6-6"
-															fill="none"
-															stroke="#fff"
-															stroke-width="2"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-													) : (
-														<>
-															<circle
-																cx="12.8"
-																cy="7.5"
-																r="1.2"
-																fill="#fff"
-															/>
-															<path
-																d="M11.2 10.1h2.3l-1.4 6.1h1.1l-.2 1.1H9.9l1.4-6h-1.1z"
-																fill="#fff"
-															/>
-														</>
-													)}
-												</svg>
-											)}
-											<span role="status">{page.saveStatus.value}</span>
-											<UiTooltip message="文章和服务器草稿分别保存；本机恢复快照不代表服务器保存成功。" />
-										</div>
+										<EditorSaveStatus status={page.saveStatus.value} />
 									)}
 									{page.draft.article.message && (
 										<UiNotice
@@ -349,16 +296,43 @@ export default defineComponent({
 									)}
 								</>
 							) : (
-								<UiNotice message="模板尚未开放服务器保存；编辑内容会持续写入本机恢复快照。" />
+								<>
+									<EditorSaveStatus status={page.saveStatus.value} template />
+									<UiNotice message="模板正文可包含固定页头、示例内容、图片和页尾。保存模板不会更新已有文章。" />
+									{page.draft.template.message && (
+										<UiNotice
+											tone={page.draft.template.failed ? 'error' : 'success'}
+											message={page.draft.template.message}
+										/>
+									)}
+									{(page.draft.template.failed ||
+										page.draft.template.conflicted) && (
+										<div class="editor-page-actions">
+											<UiButton
+												data-action="download-backup"
+												onClick={page.archive.download}
+											>
+												下载完整文档备份
+											</UiButton>
+											{page.draft.template.conflicted && (
+												<UiButton
+													data-action="reload-template"
+													disabled={page.draft.writing()}
+													onClick={page.reloadTemplate}
+												>
+													重新读取模板
+												</UiButton>
+											)}
+										</div>
+									)}
+								</>
 							)}
 							{page.loadError.value && (
 								<UiNotice tone="error" message={page.loadError.value} />
 							)}
 							<label class="document-title-field">
 								<span>
-									{page.kind.value === 'template'
-										? '模板名称（预览标题）'
-										: '文章名称'}
+									{page.kind.value === 'template' ? '模板名称' : '文章名称'}
 								</span>
 								<input
 									name="document-title"
@@ -379,12 +353,16 @@ export default defineComponent({
 									onInput={page.updateTitle}
 								/>
 								<small id="document-name-help">
-									名称用于识别文档，也作为默认预览标题；文章可在“预览信息”中单独设置标题。正文标题通过下方编辑器设置。
+									名称用于识别文档，也作为默认预览标题；可在“预览信息”中单独设置标题。正文标题通过下方编辑器设置。
 								</small>
 							</label>
-							{page.kind.value === 'article' && (
+							{
 								<details class="article-metadata">
-									<summary>预览信息（随文章保存）</summary>
+									<summary>
+										{page.kind.value === 'template'
+											? '预览信息（随模板保存）'
+											: '预览信息（随文章保存）'}
+									</summary>
 									<fieldset
 										disabled={
 											page.loading.value ||
@@ -397,8 +375,8 @@ export default defineComponent({
 											<input
 												name="preview-title"
 												maxlength="200"
-												value={page.draft.article.metadata.title}
-												placeholder="留空时使用文章名称"
+												value={page.metadata.value.title}
+												placeholder="留空时使用文档名称"
 												onInput={(event) => {
 													page.updateMetadata('title', event);
 												}}
@@ -409,7 +387,7 @@ export default defineComponent({
 											<input
 												name="preview-author"
 												maxlength="100"
-												value={page.draft.article.metadata.author}
+												value={page.metadata.value.author}
 												placeholder="留空时使用预览示意作者"
 												onInput={(event) => {
 													page.updateMetadata('author', event);
@@ -421,9 +399,7 @@ export default defineComponent({
 											<input
 												name="preview-date"
 												type="date"
-												value={
-													page.draft.article.metadata.previewDate ?? ''
-												}
+												value={page.metadata.value.previewDate ?? ''}
 												onInput={(event) => {
 													page.updateMetadata('previewDate', event);
 												}}
@@ -431,7 +407,7 @@ export default defineComponent({
 										</label>
 									</fieldset>
 								</details>
-							)}
+							}
 							<RichTextEditor
 								onReady={(editor) => {
 									editorContainer.value = editor.getContainer();
@@ -499,6 +475,26 @@ export default defineComponent({
 									</UiButton>
 								</EditorActionBar>
 							)}
+							{page.kind.value === 'template' && (
+								<EditorActionBar editor={editorContainer.value}>
+									<UiButton
+										data-action="save"
+										variant="primary"
+										loading={page.draft.template.saving}
+										disabled={
+											page.draft.writing() ||
+											page.loading.value ||
+											page.pendingLoad.value ||
+											!!page.loadError.value ||
+											page.draft.template.conflicted ||
+											page.draft.template.deleted
+										}
+										onClick={page.save}
+									>
+										保存模板
+									</UiButton>
+								</EditorActionBar>
+							)}
 							<p class="editor-footnote">
 								选中文字可设置格式；行距与段前、段后间距作用于当前或选中的段落。支持
 								Ctrl / ⌘ + Z 撤销、Ctrl / ⌘ + Shift + Z 重做。
@@ -517,16 +513,8 @@ export default defineComponent({
 								<PhonePreview
 									html={page.html.value}
 									title={page.previewTitle.value}
-									author={
-										page.kind.value === 'article'
-											? page.draft.article.metadata.author || undefined
-											: undefined
-									}
-									date={
-										page.kind.value === 'article'
-											? page.draft.article.metadata.previewDate || undefined
-											: undefined
-									}
+									author={page.metadata.value.author || undefined}
+									date={page.metadata.value.previewDate || undefined}
 								/>
 							</aside>
 						)}

@@ -11,7 +11,7 @@ const targetSchema = articleDocumentSchema
 		updatedAt: true,
 	})
 	.extend({
-		type: z.enum(['article', 'article-draft']),
+		type: z.enum(['article', 'article-draft', 'template']),
 		sourceArticleId: articleDocumentSchema.shape.id.nullable(),
 		sourceArticleRevision: articleDocumentSchema.shape.revision.nullable(),
 	})
@@ -57,13 +57,22 @@ export const recoverySchema = z
 		if (
 			!new RegExp(`^${value.sessionId}:${value.kind}:\\d+$`).test(value.id) ||
 			value.documentKey !== expectedKey ||
-			(value.kind === 'template' && (target || value.baseline)) ||
-			(target && !value.baseline) ||
-			(target?.type === 'article-draft' &&
-				(target.sourceArticleId !== value.editable.sourceArticleId ||
-					target.sourceArticleRevision !== value.editable.sourceArticleRevision)) ||
-					(target &&
-						(target.sourceArticleId === null) !== (target.sourceArticleRevision === null))
+			(value.kind === 'template' && target && target.type !== 'template') ||
+			(value.kind === 'template' &&
+				((!target && value.baseline) ||
+					value.editable.sourceArticleId !== null ||
+					value.editable.sourceArticleRevision !== null ||
+					target?.sourceArticleId != null ||
+					target?.sourceArticleRevision != null ||
+					value.baseline?.sourceArticleId != null ||
+					value.baseline?.sourceArticleRevision != null)) ||
+					(value.kind === 'article' && target?.type === 'template') ||
+					(target && !value.baseline) ||
+					(target?.type === 'article-draft' &&
+						(target.sourceArticleId !== value.editable.sourceArticleId ||
+							target.sourceArticleRevision !== value.editable.sourceArticleRevision)) ||
+							(target &&
+								(target.sourceArticleId === null) !== (target.sourceArticleRevision === null))
 		) {
 			ctx.addIssue({ code: 'custom', message: '恢复快照的文档、来源或编辑会话不一致。' });
 		}

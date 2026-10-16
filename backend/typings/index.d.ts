@@ -1,4 +1,7 @@
 import 'egg';
+import type TemplateController from '../app/controller/template';
+import type TemplateBusiness from '../app/business/template';
+import type TemplateService from '../app/service/template';
 import type HealthController from '../app/controller/health';
 import type HealthBusiness from '../app/business/health';
 import type RuntimeService from '../app/service/runtime';
@@ -17,6 +20,7 @@ import type ArchiveService from '../app/service/archive';
 
 declare module 'egg' {
 	interface IController {
+		template: TemplateController;
 		archive: ArchiveController;
 		image: ImageController;
 		draft: DraftController;
@@ -24,6 +28,7 @@ declare module 'egg' {
 		health: HealthController;
 	}
 	interface IService {
+		template: TemplateService;
 		archive: ArchiveService;
 		image: ImageService;
 		draft: DraftService;
@@ -32,6 +37,7 @@ declare module 'egg' {
 	}
 	interface Context {
 		business: {
+			template: TemplateBusiness;
 			archive: ArchiveBusiness;
 			health: HealthBusiness;
 			article: ArticleBusiness;

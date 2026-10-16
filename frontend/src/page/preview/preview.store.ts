@@ -51,7 +51,7 @@ export function usePreviewPage() {
 				type: kind.value,
 				name: draft.$state.titles?.[kind.value] ?? '',
 				content: draft.drafts[kind.value],
-				...(kind.value === 'article' ? draft.article.metadata : {}),
+				...draft[kind.value].metadata,
 			},
 			'session',
 		);
@@ -126,7 +126,9 @@ export function usePreviewPage() {
 						: draft.article.document
 							? { id: draft.article.document.id }
 							: {}
-					: {}),
+					: draft.template.document
+						? { id: draft.template.document.id }
+						: {}),
 			},
 		};
 	});

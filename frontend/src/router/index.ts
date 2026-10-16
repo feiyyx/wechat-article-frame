@@ -12,6 +12,9 @@ const pages: Record<string, typeof HomePage | (() => Promise<{ default: typeof H
 	home: HomePage,
 	editor: EditorPage,
 	articles: ArticlesPage,
+	templates: () => {
+		return import('../page/templates/templates');
+	},
 	drafts: () => {
 		return import('../page/drafts/drafts');
 	},
