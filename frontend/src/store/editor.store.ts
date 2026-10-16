@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia';
-import type { TemplateDocument, TemplateInput } from '../../../backend/app/lib/template-document';
+import type {
+	TemplateDocument,
+	TemplateInput,
+	TemplateMetadata,
+} from '../../../backend/app/lib/template-document';
 import { templateInput } from '../../../backend/app/lib/template-fields';
 import type {
 	ArticleDocument,
@@ -91,12 +95,14 @@ function templateState() {
 	return {
 		document: null as TemplateDocument | null,
 		baseline: null as TemplateInput | null,
+		knownRevision: 0,
 		metadata: emptyMetadata(),
 		generation: 0,
 		saving: false,
 		failed: false,
 		conflicted: false,
 		deleted: false,
+		restored: false,
 		message: '',
 	};
 }
@@ -154,6 +160,8 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 	actions: {
 		ensureWorkingDraft() {
 			this.template ??= templateState();
+			this.template.knownRevision ??= this.template.document?.revision ?? 0;
+			this.template.restored ??= false;
 			this.article.conflicted ??= false;
 			this.workingDraft ??= workingState();
 			this.workingDraft.deleting ??= false;
@@ -406,6 +414,78 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				resources: referencedImages(content, images.template.resources),
 			});
 		},
+		protectTemplate(id: string, revision: number, message: string) {
+			const document = this.template.document;
+			if (
+				document?.id === id &&
+				document.revision <= revision &&
+				this.template.knownRevision <= revision
+			) {
+				this.template.conflicted = true;
+				this.template.failed = true;
+				this.template.message = message + ' 当前模板输入已保留，请重新打开核对或下载备份。';
+			}
+		},
+		acceptTemplateRename(metadata: TemplateMetadata, previousRevision: number) {
+			const document = this.template.document;
+			const baseline = this.template.baseline;
+			if (
+				!document ||
+				!baseline ||
+				document.id !== metadata.id ||
+				document.revision >= metadata.revision ||
+				this.template.knownRevision >= metadata.revision
+			) {
+				return;
+			}
+			if (document.revision !== previousRevision || this.template.deleted) {
+				this.protectTemplate(
+					metadata.id,
+					metadata.revision,
+					'模板已有其他修改或状态变化。',
+				);
+				return;
+			}
+			if (this.titles.template.trim() === baseline.name) {
+				this.titles.template = metadata.name;
+			}
+			this.template.document = { ...document, ...metadata };
+			this.template.knownRevision = metadata.revision;
+			this.template.baseline = { ...baseline, name: metadata.name };
+			this.template.message = '模板名称已更新，未保存的内容仍保留。';
+		},
+		markTemplateDeleted(metadata: TemplateMetadata) {
+			const document = this.template.document;
+			if (
+				document?.id === metadata.id &&
+				document.revision <= metadata.revision &&
+				this.template.knownRevision <= metadata.revision
+			) {
+				this.template.knownRevision = metadata.revision;
+				this.template.deleted = true;
+				this.template.restored = false;
+				this.template.failed = true;
+				this.template.conflicted = true;
+				this.template.message =
+					'模板已删除，当前输入仍保留。可到“已删除”列表恢复，或下载备份。';
+			}
+		},
+		markTemplateRestored(metadata: TemplateMetadata) {
+			const document = this.template.document;
+			if (
+				document?.id === metadata.id &&
+				document.revision < metadata.revision &&
+				this.template.knownRevision <= metadata.revision
+			) {
+				this.template.knownRevision = metadata.revision;
+				this.template.deleted = false;
+				this.template.restored = true;
+				this.template.failed = false;
+				this.template.conflicted = true;
+				this.template.message =
+					'模板已恢复，当前输入仍保留。请重新打开读取最新修订后继续保存。';
+			}
+		},
 		templateDirty(): boolean {
 			return (
 				!this.template.baseline ||
@@ -425,6 +505,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 		openTemplate(document: TemplateDocument) {
 			this.newTemplate();
 			this.template.document = document;
+			this.template.knownRevision = document.revision;
 			this.template.baseline = canonicalTemplate(templateInput(document));
 			this.template.metadata = {
 				title: document.title,
@@ -440,8 +521,15 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			if (this.template.generation !== generation) {
 				return false;
 			}
+			if (this.template.knownRevision > document.revision) {
+				this.template.conflicted = true;
+				this.template.failed = true;
+				this.template.message = '模板已有更新或状态变化，当前输入仍保留，请重新读取核对。';
+				return false;
+			}
 			const unchanged = JSON.stringify(this.templateSnapshot()) === JSON.stringify(sent);
 			this.template.document = document;
+			this.template.knownRevision = document.revision;
 			this.template.baseline = canonicalTemplate(templateInput(document));
 			if (unchanged) {
 				this.titles.template = document.name;
@@ -459,6 +547,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.template.failed = false;
 			this.template.conflicted = false;
 			this.template.deleted = false;
+			this.template.restored = false;
 			this.template.message = unchanged
 				? '模板已保存到本地服务器。'
 				: '已保存发起请求时的模板，之后的修改仍未保存。';

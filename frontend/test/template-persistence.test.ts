@@ -107,6 +107,9 @@ beforeEach(() => {
 			return response({ token: 'test-csrf' });
 		}
 		if (String(url).startsWith('/api/templates')) {
+			if (url === '/api/templates' && !options?.method) {
+				return response({ templates: [], issues: [] });
+			}
 			return options?.method === 'POST' || options?.method === 'PUT'
 				? response({
 						...stored,

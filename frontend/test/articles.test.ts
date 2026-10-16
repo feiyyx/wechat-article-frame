@@ -432,7 +432,10 @@ test('leaving during an article read aborts the request and ignores a late respo
 	const { view, draft, router } = await open();
 	let finish: ((result: ReturnType<typeof response>) => void) | undefined;
 	let signal: AbortSignal | undefined;
-	fetchMock.mockImplementation((_url, options) => {
+	fetchMock.mockImplementation((url, options) => {
+		if (url !== `/api/articles/${firstId}`) {
+			return Promise.resolve(response({ templates: [], issues: [] }));
+		}
 		signal = options?.signal as AbortSignal;
 		return new Promise((resolve) => {
 			finish = resolve;

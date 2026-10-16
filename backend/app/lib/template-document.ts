@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { articleInputSchema, articleDocumentSchema } from './article-document';
+import {
+	articleInputSchema,
+	articleDocumentSchema,
+	articleListSchema,
+	articleRevisionSchema,
+} from './article-document';
 
 const fields = {
 	type: z.literal('template'),
@@ -22,6 +27,16 @@ export const templateMetadataSchema = templateDocumentSchema.pick({
 	updatedAt: true,
 	revision: true,
 });
+export const templateRenameSchema = templateInputSchema
+	.pick({ name: true })
+	.extend(articleRevisionSchema.shape);
+export const templateListSchema = z
+	.object({
+		templates: z.array(templateMetadataSchema),
+		issues: articleListSchema.shape.issues,
+	})
+	.strict();
 export type TemplateInput = z.infer<typeof templateInputSchema>;
 export type TemplateDocument = z.infer<typeof templateDocumentSchema>;
 export type TemplateMetadata = z.infer<typeof templateMetadataSchema>;
+export type TemplateList = z.infer<typeof templateListSchema>;

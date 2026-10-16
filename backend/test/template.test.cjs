@@ -210,7 +210,7 @@ describe('template persistence API', () => {
 		await write('post', '/api/templates', { ...input, id: created.id }, 400);
 		await write('put', `/api/templates/${created.id}`, input, 400);
 		await app.httpRequest().get('/api/templates/not-an-id').expect(400);
-		await app.httpRequest().get(`/api/templates/${created.id}?deleted=true`).expect(400);
+		await app.httpRequest().get(`/api/templates/${created.id}?deleted=true`).expect(409);
 	});
 	it('cleans executable HTML while retaining supported layout and refuses unresolved or missing image bytes', async () => {
 		const created = (

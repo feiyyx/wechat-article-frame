@@ -2,12 +2,14 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { usePreviewSessionStore } from '../../store/preview-session.store';
+import { useTemplateLibrary } from './templates-library.store';
 
 export function useTemplatesPage() {
 	const router = useRouter();
 	const draft = useEditorDraftStore();
 	draft.ensureWorkingDraft();
 	const session = usePreviewSessionStore();
+	const library = useTemplateLibrary();
 	const link = ref('');
 	const error = ref('');
 	const editorLink = computed(() => {
@@ -20,12 +22,12 @@ export function useTemplatesPage() {
 		};
 	});
 	async function create() {
-		if (!draft.writing()) {
+		if (!library.locked.value) {
 			await router.push({ path: '/editor', query: { kind: 'template', new: 'true' } });
 		}
 	}
 	async function open() {
-		if (draft.writing()) {
+		if (library.locked.value) {
 			return;
 		}
 		error.value = '';
@@ -49,6 +51,7 @@ export function useTemplatesPage() {
 		}
 	}
 	return {
+		library,
 		draft,
 		session,
 		link,

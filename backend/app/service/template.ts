@@ -26,9 +26,33 @@ export default class TemplateService extends Service {
 			return repository.create(document);
 		});
 	}
-	async read(id: string) {
+	async read(id: string, deleted = false) {
 		return this.storage((repository) => {
-			return repository.read(id);
+			return repository.read(id, deleted);
+		});
+	}
+	async list(deleted = false) {
+		return this.storage((repository) => {
+			return repository.list(deleted);
+		});
+	}
+	async rename(id: string, name: string, revision: number) {
+		return this.storage((repository) => {
+			return repository.rename(id, name, revision);
+		});
+	}
+	async duplicate(
+		id: string,
+		revision: number,
+		normalize: (content: string, resources: TemplateInput['resources']) => Promise<string>,
+	) {
+		return this.storage((repository) => {
+			return repository.duplicate(id, revision, normalize);
+		});
+	}
+	async setDeleted(id: string, revision: number, deleted: boolean) {
+		return this.storage((repository) => {
+			return repository.setDeleted(id, revision, deleted);
 		});
 	}
 	async update(

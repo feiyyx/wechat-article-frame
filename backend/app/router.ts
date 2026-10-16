@@ -2,6 +2,11 @@ import type { Application } from 'egg';
 
 export default (app: Application) => {
 	app.router.post('/api/templates', app.controller.template.create);
+	app.router.get('/api/templates', app.controller.template.list);
+	app.router.patch('/api/templates/:id/name', app.controller.template.rename);
+	app.router.post('/api/templates/:id/duplicate', app.controller.template.duplicate);
+	app.router.delete('/api/templates/:id', app.controller.template.delete);
+	app.router.post('/api/templates/:id/restore', app.controller.template.restore);
 	app.router.get('/api/templates/:id', app.controller.template.read);
 	app.router.put('/api/templates/:id', app.controller.template.update);
 	app.router.post('/api/archives/export', app.controller.archive.current);

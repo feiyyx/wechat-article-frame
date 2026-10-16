@@ -51,7 +51,13 @@ export function useTemplatePersistence(options: {
 			}
 			return;
 		}
-		if (!force && !createNew && draft.template.document?.id === id) {
+		if (
+			!force &&
+			!createNew &&
+			draft.template.document?.id === id &&
+			!draft.template.conflicted &&
+			!draft.template.deleted
+		) {
 			return;
 		}
 		if (draft.template.saving) {

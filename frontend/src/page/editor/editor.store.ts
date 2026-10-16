@@ -216,13 +216,15 @@ export function useEditorPage() {
 		if (kind.value === 'template') {
 			return draft.template.deleted
 				? '已删除'
-				: draft.template.saving
-					? '保存中'
-					: draft.template.failed
-						? '保存失败'
-						: draft.templateDirty()
-							? '未保存'
-							: '已保存';
+				: draft.template.restored
+					? '已恢复，待重新打开'
+					: draft.template.saving
+						? '保存中'
+						: draft.template.failed
+							? '保存失败'
+							: draft.templateDirty()
+								? '未保存'
+								: '已保存';
 		}
 		return draft.article.deleted
 			? '已删除'

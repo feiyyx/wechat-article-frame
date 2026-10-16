@@ -1,9 +1,46 @@
 import { Controller } from 'egg';
-import { articleIdSchema, articleQuerySchema } from '../lib/article-document';
-import { templateInputSchema, templateUpdateSchema } from '../lib/template-document';
-import { validateDocument } from '../lib/document-validation';
+import { articleIdSchema, articleRevisionSchema } from '../lib/article-document';
+import {
+	templateInputSchema,
+	templateUpdateSchema,
+	templateRenameSchema,
+} from '../lib/template-document';
+import { validateDocument, documentDeletedQuery } from '../lib/document-validation';
 
 export default class TemplateController extends Controller {
+	async list() {
+		const data = await this.ctx.business.template.list(documentDeletedQuery(this.ctx, '模板'));
+		this.ctx.body = { success: true, data };
+	}
+	async rename() {
+		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
+		const { name, revision } = validateDocument(
+			templateRenameSchema,
+			this.ctx.request.body,
+			'模板',
+		);
+		const data = await this.ctx.business.template.rename(id, name, revision);
+		this.ctx.body = { success: true, data };
+	}
+	async duplicate() {
+		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
+		const { revision } = validateDocument(articleRevisionSchema, this.ctx.request.body, '模板');
+		const data = await this.ctx.business.template.duplicate(id, revision);
+		this.ctx.status = 201;
+		this.ctx.body = { success: true, data };
+	}
+	async delete() {
+		await this.setDeleted(true);
+	}
+	async restore() {
+		await this.setDeleted(false);
+	}
+	private async setDeleted(deleted: boolean) {
+		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
+		const { revision } = validateDocument(articleRevisionSchema, this.ctx.request.body, '模板');
+		const data = await this.ctx.business.template.setDeleted(id, revision, deleted);
+		this.ctx.body = { success: true, data };
+	}
 	async create() {
 		const input = validateDocument(templateInputSchema, this.ctx.request.body, '模板');
 		const data = await this.ctx.business.template.create(input);
@@ -12,13 +49,10 @@ export default class TemplateController extends Controller {
 	}
 	async read() {
 		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
-		// C20 exposes normal editing only; deleted templates are handled by C21.
-		validateDocument(
-			articleQuerySchema.omit({ deleted: true }).strict(),
-			this.ctx.query,
-			'模板',
+		const data = await this.ctx.business.template.read(
+			id,
+			documentDeletedQuery(this.ctx, '模板'),
 		);
-		const data = await this.ctx.business.template.read(id);
 		this.ctx.body = { success: true, data };
 	}
 	async update() {

@@ -1,4 +1,9 @@
-import type { TemplateDocument, TemplateInput } from '../../../backend/app/lib/template-document';
+import type {
+	TemplateDocument,
+	TemplateInput,
+	TemplateList,
+	TemplateMetadata,
+} from '../../../backend/app/lib/template-document';
 import {
 	DocumentRequestError,
 	requestDocument,
@@ -8,7 +13,30 @@ import {
 
 export { DocumentRequestError as TemplateRequestError };
 
-export async function readTemplate(id: string, signal?: AbortSignal): Promise<TemplateDocument> {
+export async function listTemplates(signal?: AbortSignal, deleted = false): Promise<TemplateList> {
+	const { templateListSchema } = await import('../../../backend/app/lib/template-document');
+	return requestDocument(
+		async (signal) => {
+			return readResponse(
+				await fetch(deleted ? '/api/templates?deleted=true' : '/api/templates', {
+					signal,
+					cache: 'no-store',
+					credentials: 'same-origin',
+					headers: { Accept: 'application/json' },
+				}),
+			);
+		},
+		templateListSchema,
+		signal,
+		'模板',
+	);
+}
+
+export async function readTemplate(
+	id: string,
+	signal?: AbortSignal,
+	deleted = false,
+): Promise<TemplateDocument> {
 	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
 	const { templateDocumentSchema } = await import('../../../backend/app/lib/template-document');
 	const parsed = articleIdSchema.safeParse(id);
@@ -18,7 +46,7 @@ export async function readTemplate(id: string, signal?: AbortSignal): Promise<Te
 	const document = await requestDocument(
 		async (signal) => {
 			return readResponse(
-				await fetch(`/api/templates/${parsed.data}`, {
+				await fetch(`/api/templates/${parsed.data}${deleted ? '?deleted=true' : ''}`, {
 					signal,
 					cache: 'no-store',
 					credentials: 'same-origin',
@@ -30,10 +58,115 @@ export async function readTemplate(id: string, signal?: AbortSignal): Promise<Te
 		signal,
 		'模板',
 	);
-	if (document.id !== parsed.data || document.deletedAt !== null) {
+	if (document.id !== parsed.data || Boolean(document.deletedAt) !== deleted) {
 		throw new DocumentRequestError(
 			'INVALID_RESPONSE',
 			'服务返回的模板与请求不一致，当前内容已保留。',
+		);
+	}
+	return document;
+}
+
+async function targetIdentity(target: TemplateMetadata) {
+	const { articleIdSchema, articleRevisionSchema } =
+		await import('../../../backend/app/lib/article-document');
+	const id = articleIdSchema.safeParse(target.id);
+	const revision = articleRevisionSchema.safeParse({ revision: target.revision });
+	if (!id.success || !revision.success) {
+		throw new DocumentRequestError('INVALID_PARAMETER', '模板标识或修订不正确，请刷新列表。');
+	}
+	return { id: id.data, revision: revision.data.revision };
+}
+
+export async function renameTemplate(
+	target: TemplateMetadata,
+	name: string,
+): Promise<TemplateMetadata> {
+	const { templateRenameSchema, templateMetadataSchema } =
+		await import('../../../backend/app/lib/template-document');
+	const identity = await targetIdentity(target);
+	const input = templateRenameSchema.safeParse({ name, revision: identity.revision });
+	if (!input.success) {
+		throw new DocumentRequestError(
+			'INVALID_PARAMETER',
+			input.error.issues[0]?.message ?? '请检查模板名称。',
+		);
+	}
+	const renamed = await requestDocument(
+		async (signal) => {
+			return writeDocument(`/api/templates/${identity.id}/name`, 'PATCH', input.data, signal);
+		},
+		templateMetadataSchema,
+		undefined,
+		'模板',
+	);
+	if (
+		renamed.id !== identity.id ||
+		renamed.revision !== identity.revision + 1 ||
+		renamed.name !== input.data.name ||
+		renamed.deletedAt !== null
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'模板重命名结果无法确认，请刷新列表核对。',
+		);
+	}
+	return renamed;
+}
+
+export async function duplicateTemplate(target: TemplateMetadata): Promise<TemplateDocument> {
+	const identity = await targetIdentity(target);
+	const { templateDocumentSchema } = await import('../../../backend/app/lib/template-document');
+	const document = await requestDocument(
+		async (signal) => {
+			return writeDocument(
+				`/api/templates/${identity.id}/duplicate`,
+				'POST',
+				{ revision: identity.revision },
+				signal,
+			);
+		},
+		templateDocumentSchema,
+		undefined,
+		'模板',
+	);
+	if (document.id === identity.id || document.revision !== 1 || document.deletedAt !== null) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'模板副本结果无法确认，请刷新列表核对。',
+		);
+	}
+	return document;
+}
+
+export async function changeTemplateDeletion(
+	target: TemplateMetadata,
+	deleted: boolean,
+): Promise<TemplateMetadata> {
+	const identity = await targetIdentity(target);
+	const { templateMetadataSchema } = await import('../../../backend/app/lib/template-document');
+	const document = await requestDocument(
+		async (signal) => {
+			return writeDocument(
+				`/api/templates/${identity.id}${deleted ? '' : '/restore'}`,
+				deleted ? 'DELETE' : 'POST',
+				{ revision: identity.revision },
+				signal,
+			);
+		},
+		templateMetadataSchema,
+		undefined,
+		'模板',
+	);
+	const expected = identity.revision + (Boolean(target.deletedAt) === deleted ? 0 : 1);
+	if (
+		document.id !== identity.id ||
+		document.revision !== expected ||
+		Boolean(document.deletedAt) !== deleted
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'模板删除或恢复结果无法确认，请刷新列表核对。',
 		);
 	}
 	return document;
