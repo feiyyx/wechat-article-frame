@@ -30,6 +30,10 @@ export const templateMetadataSchema = templateDocumentSchema.pick({
 export const templateRenameSchema = templateInputSchema
 	.pick({ name: true })
 	.extend(articleRevisionSchema.shape);
+export const templateArticleSchema = articleInputSchema
+	.pick({ name: true })
+	.extend(articleRevisionSchema.shape)
+	.strict();
 export const templateListSchema = z
 	.object({
 		templates: z.array(templateMetadataSchema),

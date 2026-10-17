@@ -4,10 +4,22 @@ import {
 	templateInputSchema,
 	templateUpdateSchema,
 	templateRenameSchema,
+	templateArticleSchema,
 } from '../lib/template-document';
 import { validateDocument, documentDeletedQuery } from '../lib/document-validation';
 
 export default class TemplateController extends Controller {
+	async createArticle() {
+		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
+		const { name, revision } = validateDocument(
+			templateArticleSchema,
+			this.ctx.request.body,
+			'模板',
+		);
+		const data = await this.ctx.business.template.createArticle(id, revision, name);
+		this.ctx.status = 201;
+		this.ctx.body = { success: true, data };
+	}
 	async list() {
 		const data = await this.ctx.business.template.list(documentDeletedQuery(this.ctx, '模板'));
 		this.ctx.body = { success: true, data };

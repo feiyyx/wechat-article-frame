@@ -41,6 +41,13 @@ export class TemplateRepository extends DocumentRepository<
 		const result = await this.scan(deleted);
 		return { templates: result.documents, issues: result.issues };
 	}
+	async atRevision<T>(
+		id: string,
+		revision: number,
+		operation: (document: TemplateDocument) => Promise<T>,
+	) {
+		return this.withDocument(id, revision, operation);
+	}
 	async rename(id: string, name: string, revision: number) {
 		return this.patch(id, { name }, revision);
 	}

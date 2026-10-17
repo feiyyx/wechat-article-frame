@@ -4,6 +4,7 @@ import type {
 	TemplateList,
 	TemplateMetadata,
 } from '../../../backend/app/lib/template-document';
+import type { ArticleDocument } from '../../../backend/app/lib/article-document';
 import {
 	DocumentRequestError,
 	requestDocument,
@@ -76,6 +77,37 @@ async function targetIdentity(target: TemplateMetadata) {
 		throw new DocumentRequestError('INVALID_PARAMETER', '模板标识或修订不正确，请刷新列表。');
 	}
 	return { id: id.data, revision: revision.data.revision };
+}
+
+export async function createArticleFromTemplate(
+	target: TemplateMetadata,
+	name: string,
+): Promise<ArticleDocument> {
+	const identity = await targetIdentity(target);
+	const { templateArticleSchema } = await import('../../../backend/app/lib/template-document');
+	const { articleDocumentSchema } = await import('../../../backend/app/lib/article-document');
+	const input = templateArticleSchema.safeParse({ name, revision: identity.revision });
+	if (!input.success) {
+		throw new DocumentRequestError(
+			'INVALID_PARAMETER',
+			input.error.issues[0]?.message ?? '请检查文章名称。',
+		);
+	}
+	const article = await requestDocument(async (signal) => {
+		return writeDocument(`/api/templates/${identity.id}/articles`, 'POST', input.data, signal);
+	}, articleDocumentSchema);
+	if (
+		article.id === identity.id ||
+		article.revision !== 1 ||
+		article.deletedAt !== null ||
+		article.name !== input.data.name
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'新文章结果无法确认，请先到文章列表核对；当前编辑内容已保留。',
+		);
+	}
+	return article;
 }
 
 export async function renameTemplate(

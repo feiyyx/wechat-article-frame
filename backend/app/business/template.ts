@@ -3,8 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { persistentArticleContent } from '../lib/article-content';
 import type { TemplateInput } from '../lib/template-document';
 import { templateMetadata } from '../lib/template-fields';
+import { articleFromTemplate } from '../lib/document-reuse';
 
 export default class TemplateBusiness extends Service {
+	async createArticle(id: string, revision: number, name: string) {
+		return this.service.template.atRevision(id, revision, (source) => {
+			return this.ctx.business.article.create(articleFromTemplate(source, name));
+		});
+	}
 	async create(input: TemplateInput) {
 		await this.service.image.validate(input.resources);
 		const now = new Date().toISOString();

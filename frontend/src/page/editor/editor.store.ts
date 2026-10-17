@@ -22,6 +22,7 @@ import { useDraftAutosave } from './draft-autosave.store';
 import { useEditorRecovery } from './editor-recovery.store';
 import { useEditorExport } from './editor-export.store';
 import { useTemplatePersistence } from './editor-template.store';
+import { useSaveArticleTemplate } from './editor-save-template.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -57,6 +58,15 @@ export function useEditorPage() {
 	});
 	const metadata = computed(() => {
 		return draft[kind.value].metadata;
+	});
+	const saveAsTemplate = useSaveArticleTemplate(() => {
+		return (
+			kind.value === 'article' &&
+			!loading.value &&
+			!pendingLoad.value &&
+			!pendingDraft.value &&
+			!loadError.value
+		);
 	});
 	const title = computed(() => {
 		return kind.value === 'template' ? '编辑模板' : '写文章';
@@ -748,6 +758,7 @@ export function useEditorPage() {
 		};
 	};
 	return {
+		saveAsTemplate,
 		metadata,
 		reloadTemplate: () => {
 			pendingLoad.value = true;

@@ -11,6 +11,7 @@ import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
 import EditorSaveStatus from './editor-save-status';
 import UiDialog from '../../component/ui/dialog';
+import DocumentNameDialog from '../../component/ui/document-name-dialog';
 import EditorRecovery from './editor-recovery';
 import EditorActionBar from './editor-action-bar';
 import PhonePreview from '../../component/preview/phone-preview';
@@ -32,6 +33,25 @@ export default defineComponent({
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
+					{page.saveAsTemplate.open.value && (
+						<DocumentNameDialog
+							title="另存为模板"
+							label="模板名称"
+							confirmText="创建模板"
+							modelValue={page.saveAsTemplate.name.value}
+							onUpdate:modelValue={(value: string) => {
+								page.saveAsTemplate.name.value = value;
+							}}
+							busy={page.saveAsTemplate.busy.value}
+							error={page.saveAsTemplate.error.value}
+							onClose={page.saveAsTemplate.close}
+							onConfirm={page.saveAsTemplate.confirm}
+						>
+							<p>
+								将确认时的当前文章内容另存为独立模板，包含尚未保存的排版和图片。原文章、服务器草稿和当前模板编辑保持。
+							</p>
+						</DocumentNameDialog>
+					)}
 					<EditorRecovery
 						recovery={page.recovery}
 						archive={page.archive}
@@ -122,6 +142,26 @@ export default defineComponent({
 					</div>
 					{page.archive.message.value && (
 						<UiNotice tone="success" message={page.archive.message.value} />
+					)}
+					{page.saveAsTemplate.created.value && (
+						<div class="editor-reuse-result">
+							<UiNotice
+								tone="success"
+								message={`已将确认时的内容另存为模板“${page.saveAsTemplate.created.value.name}”，当前文章及后续输入仍保留。`}
+							/>
+							<RouterLink
+								class="preview-edit-link"
+								to={{
+									path: '/editor',
+									query: {
+										kind: 'template',
+										id: page.saveAsTemplate.created.value.id,
+									},
+								}}
+							>
+								打开已创建模板 →
+							</RouterLink>
+						</div>
 					)}
 					{page.archive.error.value && (
 						<div class="editor-archive-error">
@@ -425,6 +465,19 @@ export default defineComponent({
 							/>
 							{page.kind.value === 'article' && (
 								<EditorActionBar editor={editorContainer.value}>
+									<UiButton
+										data-action="save-as-template"
+										disabled={
+											page.draft.writing() ||
+											page.saveAsTemplate.busy.value ||
+											page.loading.value ||
+											page.pendingLoad.value ||
+											!!page.loadError.value
+										}
+										onClick={page.saveAsTemplate.begin}
+									>
+										另存为模板
+									</UiButton>
 									<UiButton
 										data-action="save-copy"
 										disabled={

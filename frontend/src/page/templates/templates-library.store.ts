@@ -20,6 +20,7 @@ import {
 	duplicateTemplate,
 	changeTemplateDeletion,
 	TemplateRequestError,
+	createArticleFromTemplate,
 } from '../../request/template';
 
 export function useTemplateLibrary() {
@@ -43,6 +44,10 @@ export function useTemplateLibrary() {
 	const deleteTarget = ref<TemplateMetadata | null>(null);
 	const deleteError = ref('');
 	const pendingOpen = ref<TemplateMetadata | null>(null);
+	const articleTarget = ref<TemplateMetadata | null>(null);
+	const articleName = ref('');
+	const articleError = ref('');
+	const creatingArticle = ref(false);
 	const preview = useDocumentListPreview<TemplateDocument, TemplateMetadata>({
 		read: readTemplate,
 		metadata: templateMetadata,
@@ -55,7 +60,13 @@ export function useTemplateLibrary() {
 	let scope = 0;
 	let disposed = false;
 	const busy = computed(() => {
-		return draft.writing() || renaming.value || !!opening.value || !!mutating.value;
+		return (
+			draft.writing() ||
+			renaming.value ||
+			!!opening.value ||
+			!!mutating.value ||
+			creatingArticle.value
+		);
 	});
 	const locked = computed(() => {
 		return (
@@ -63,7 +74,8 @@ export function useTemplateLibrary() {
 			loading.value ||
 			!!renameTarget.value ||
 			!!deleteTarget.value ||
-			!!pendingOpen.value
+			!!pendingOpen.value ||
+			!!articleTarget.value
 		);
 	});
 	function protect(target: TemplateMetadata, error: unknown) {
@@ -75,7 +87,13 @@ export function useTemplateLibrary() {
 		}
 	}
 	async function refresh() {
-		if (busy.value || renameTarget.value || deleteTarget.value || pendingOpen.value) {
+		if (
+			busy.value ||
+			renameTarget.value ||
+			deleteTarget.value ||
+			pendingOpen.value ||
+			articleTarget.value
+		) {
 			return;
 		}
 		listController?.abort();
@@ -169,6 +187,59 @@ export function useTemplateLibrary() {
 		pendingOpen.value = null;
 		await performOpen(target);
 	}
+	function beginArticle(target: TemplateMetadata) {
+		if (locked.value || deletedMode.value) {
+			return;
+		}
+		articleTarget.value = target;
+		articleName.value = target.name.slice(0, 117) + ' 文章';
+		articleError.value = '';
+		message.value = '';
+		actionError.value = '';
+	}
+	function cancelArticle() {
+		if (!creatingArticle.value) {
+			articleTarget.value = null;
+			articleError.value = '';
+		}
+	}
+	async function confirmArticle() {
+		const target = articleTarget.value;
+		if (!target || busy.value || deletedMode.value) {
+			return;
+		}
+		const current = scope;
+		const before = draft.articleEditingFingerprint();
+		const generation = draft.article.generation;
+		creatingArticle.value = true;
+		articleError.value = '';
+		try {
+			const article = await createArticleFromTemplate(target, articleName.value);
+			if (
+				!disposed &&
+				current === scope &&
+				before === draft.articleEditingFingerprint() &&
+				generation === draft.article.generation
+			) {
+				articleTarget.value = null;
+				draft.openArticle(article);
+				await router.push({ path: '/editor', query: { kind: 'article', id: article.id } });
+			} else if (!disposed) {
+				articleTarget.value = null;
+				message.value =
+					'文章已创建。当前输入或页面已变化，未替换编辑内容；请到文章列表打开新文章。';
+			}
+		} catch (error) {
+			protect(target, error);
+			if (!disposed && current === scope) {
+				articleError.value =
+					(error instanceof Error ? error.message : '从模板新建文章失败。') +
+					' 当前文章仍保留。结果不明时请先查看文章列表，避免重复创建。';
+			}
+		} finally {
+			creatingArticle.value = false;
+		}
+	}
 	function cancelOpen() {
 		if (!busy.value) {
 			pendingOpen.value = null;
@@ -240,6 +311,7 @@ export function useTemplateLibrary() {
 			loading.value ||
 			renameTarget.value ||
 			pendingOpen.value ||
+			articleTarget.value ||
 			(action === 'delete' ? deleteTarget.value?.id !== target.id : !!deleteTarget.value) ||
 			(action === 'restore') !== deletedMode.value
 		) {
@@ -323,6 +395,8 @@ export function useTemplateLibrary() {
 			renameTarget.value = null;
 			deleteTarget.value = null;
 			pendingOpen.value = null;
+			articleTarget.value = null;
+			articleError.value = '';
 			message.value = '';
 			actionError.value = '';
 			data.value = { templates: [], issues: [] };
@@ -348,6 +422,13 @@ export function useTemplateLibrary() {
 		openController?.abort();
 	});
 	return {
+		articleTarget,
+		articleName,
+		articleError,
+		creatingArticle,
+		beginArticle,
+		cancelArticle,
+		confirmArticle,
 		data,
 		loading,
 		loadError,

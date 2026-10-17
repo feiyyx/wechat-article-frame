@@ -9,6 +9,7 @@ import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
 import UiState from '../../component/ui/state';
 import UiDialog from '../../component/ui/dialog';
+import DocumentNameDialog from '../../component/ui/document-name-dialog';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useTemplatesPage } from './templates.store';
 import '../articles/articles.scss';
@@ -134,6 +135,31 @@ export default defineComponent({
 					)}
 					{library.message.value && (
 						<UiNotice tone="success" message={library.message.value} />
+					)}
+					{library.articleTarget.value && (
+						<DocumentNameDialog
+							title="从模板新建文章"
+							label="文章名称"
+							confirmText="创建并打开"
+							modelValue={library.articleName.value}
+							onUpdate:modelValue={(value: string) => {
+								library.articleName.value = value;
+							}}
+							busy={library.creatingArticle.value}
+							error={library.articleError.value}
+							onClose={library.cancelArticle}
+							onConfirm={library.confirmArticle}
+						>
+							<p>
+								使用模板“{library.articleTarget.value.name}
+								”的已保存版本创建独立文章并打开，保留结构、排版和图片。之后修改文章或模板互不影响。
+							</p>
+							{page.draft.hasUnsavedEditing('article') && (
+								<p>
+									当前还有未保存的文章输入。创建并打开会替换当前编辑内容；取消可继续保留，也可先保存草稿再创建。
+								</p>
+							)}
+						</DocumentNameDialog>
 					)}
 					{library.actionError.value && (
 						<UiNotice tone="error" message={library.actionError.value} />
@@ -339,6 +365,20 @@ export default defineComponent({
 																</UiButton>
 															) : (
 																<>
+																	<UiButton
+																		data-action="create-article"
+																		variant="primary"
+																		disabled={
+																			library.locked.value
+																		}
+																		onClick={() => {
+																			return library.beginArticle(
+																				item,
+																			);
+																		}}
+																	>
+																		从模板新建文章
+																	</UiButton>
 																	<UiButton
 																		data-action="open"
 																		disabled={

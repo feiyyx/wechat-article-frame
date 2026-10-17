@@ -53,7 +53,7 @@ export default defineComponent({
 			if (event.key === 'Tab') {
 				const controls = Array.from(
 					panel.value?.querySelectorAll<HTMLElement>(
-						'button:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+						'button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
 					) ?? [],
 				);
 				const first = controls[0];

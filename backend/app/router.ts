@@ -5,6 +5,7 @@ export default (app: Application) => {
 	app.router.get('/api/templates', app.controller.template.list);
 	app.router.patch('/api/templates/:id/name', app.controller.template.rename);
 	app.router.post('/api/templates/:id/duplicate', app.controller.template.duplicate);
+	app.router.post('/api/templates/:id/articles', app.controller.template.createArticle);
 	app.router.delete('/api/templates/:id', app.controller.template.delete);
 	app.router.post('/api/templates/:id/restore', app.controller.template.restore);
 	app.router.get('/api/templates/:id', app.controller.template.read);

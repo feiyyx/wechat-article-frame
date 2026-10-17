@@ -15,7 +15,7 @@ export function articleMetadata(document: ArticleDocument): ArticleMetadata {
 }
 
 // Project already validated documents to editable fields without loading the validator in views.
-export function articleInput(document: ArticleDocument): ArticleInput {
+export function articleInput(document: ArticleInput): ArticleInput {
 	return {
 		formatVersion: document.formatVersion,
 		type: document.type,

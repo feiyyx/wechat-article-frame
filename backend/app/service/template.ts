@@ -26,6 +26,15 @@ export default class TemplateService extends Service {
 			return repository.create(document);
 		});
 	}
+	async atRevision<T>(
+		id: string,
+		revision: number,
+		operation: (document: TemplateDocument) => Promise<T>,
+	) {
+		return this.storage((repository) => {
+			return repository.atRevision(id, revision, operation);
+		});
+	}
 	async read(id: string, deleted = false) {
 		return this.storage((repository) => {
 			return repository.read(id, deleted);
