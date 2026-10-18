@@ -1,0 +1,45 @@
+.editor-template-entry {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 18px 0;
+	font-size: 13px;
+	color: #68776d;
+}
+.editor-template-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 10px;
+	margin: 18px 0;
+	label {
+		display: grid;
+		gap: 8px;
+		flex: 1;
+		min-width: 160px;
+	}
+	select {
+		width: 100%;
+		min-width: 0;
+		padding: 10px;
+		border: 1px solid #cddacf;
+		border-radius: 8px;
+		background: #fff;
+		color: #213e30;
+		font: inherit;
+	}
+}
+.editor-template-preview-toggle {
+	border: 0;
+	background: transparent;
+	color: #176b50;
+	padding: 8px 0;
+	font: inherit;
+	cursor: pointer;
+}
+.editor-apply-template {
+	.phone-preview {
+		margin-top: 12px;
+	}
+}

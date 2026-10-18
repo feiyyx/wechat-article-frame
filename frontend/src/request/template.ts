@@ -79,6 +79,43 @@ async function targetIdentity(target: TemplateMetadata) {
 	return { id: id.data, revision: revision.data.revision };
 }
 
+export async function prepareTemplateApplication(
+	target: TemplateMetadata,
+	externalSignal?: AbortSignal,
+): Promise<TemplateDocument> {
+	const identity = await targetIdentity(target);
+	const { templateDocumentSchema } = await import('../../../backend/app/lib/template-document');
+	const document = await requestDocument(
+		async (signal) => {
+			return readResponse(
+				await fetch(
+					`/api/templates/${identity.id}/application?revision=${identity.revision}`,
+					{
+						signal,
+						credentials: 'same-origin',
+						cache: 'no-store',
+						headers: { Accept: 'application/json' },
+					},
+				),
+			);
+		},
+		templateDocumentSchema,
+		externalSignal,
+		'模板',
+	);
+	if (
+		document.id !== identity.id ||
+		document.revision !== identity.revision ||
+		document.deletedAt !== null
+	) {
+		throw new DocumentRequestError(
+			'INVALID_RESPONSE',
+			'模板版本与所选内容不一致，请刷新选择。当前文章已保留。',
+		);
+	}
+	return document;
+}
+
 export async function createArticleFromTemplate(
 	target: TemplateMetadata,
 	name: string,

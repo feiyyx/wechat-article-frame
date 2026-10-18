@@ -118,6 +118,7 @@ function workingState() {
 		deleted: false,
 		restored: false,
 		paused: false,
+		pausedForTemplate: false,
 		message: '',
 		failed: false,
 		conflicted: false,
@@ -168,6 +169,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft.deleted ??= false;
 			this.workingDraft.restored ??= false;
 			this.workingDraft.paused ??= false;
+			this.workingDraft.pausedForTemplate ??= false;
 			this.workingDraft.automatic ??= false;
 		},
 		writing(): boolean {
@@ -354,6 +356,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft.deleted = false;
 			this.workingDraft.restored = false;
 			this.workingDraft.paused = false;
+			this.workingDraft.pausedForTemplate = false;
 			this.workingDraft.message = unchanged
 				? '草稿已保存到服务器，来源文章未被修改。'
 				: '已保存发起请求时的草稿，之后的修改仍未保存为草稿。';

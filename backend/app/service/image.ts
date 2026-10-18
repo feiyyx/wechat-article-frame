@@ -45,9 +45,9 @@ export default class ImageService extends Service {
 			return repository.read(id, verify);
 		});
 	}
-	async validate(resources: ImageResource[]) {
+	async validate(resources: ImageResource[], verify = false) {
 		return this.storage((repository) => {
-			return repository.validate(resources);
+			return repository.validate(resources, verify);
 		});
 	}
 }

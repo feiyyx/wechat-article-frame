@@ -34,6 +34,15 @@ export const templateArticleSchema = articleInputSchema
 	.pick({ name: true })
 	.extend(articleRevisionSchema.shape)
 	.strict();
+export const templateApplicationQuerySchema = z
+	.object({
+		revision: z
+			.string()
+			.regex(/^[1-9]\d*$/)
+			.transform(Number)
+			.pipe(articleRevisionSchema.shape.revision),
+	})
+	.strict();
 export const templateListSchema = z
 	.object({
 		templates: z.array(templateMetadataSchema),

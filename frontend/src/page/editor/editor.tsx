@@ -14,6 +14,7 @@ import UiDialog from '../../component/ui/dialog';
 import DocumentNameDialog from '../../component/ui/document-name-dialog';
 import EditorRecovery from './editor-recovery';
 import EditorActionBar from './editor-action-bar';
+import EditorApplyTemplate from './editor-apply-template';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useEditorPage } from './editor.store';
 import './editor.scss';
@@ -33,6 +34,9 @@ export default defineComponent({
 		return () => {
 			return (
 				<div class={['editor-page', { 'editor-page--split': page.previewOpen.value }]}>
+					{page.application.open.value && (
+						<EditorApplyTemplate state={page.application} />
+					)}
 					{page.saveAsTemplate.open.value && (
 						<DocumentNameDialog
 							title="另存为模板"
@@ -279,7 +283,12 @@ export default defineComponent({
 											{page.draft.workingDraft.active &&
 												page.draft.workingDraft.paused && (
 												<p>
-													自动保存已暂停，请重新打开核对修订，或另存为副本。
+													{page.draft.workingDraft
+														.pausedForTemplate &&
+														!page.draft.workingDraft.conflicted &&
+														!page.draft.workingDraft.deleted
+														? '应用模板后自动保存已暂停，请核对或撤销；手动保存草稿后恢复。'
+														: '自动保存已暂停，请重新打开核对修订，或另存为副本。'}
 												</p>
 											)}
 											{page.draft.workingDraft.document && (
@@ -448,9 +457,31 @@ export default defineComponent({
 									</fieldset>
 								</details>
 							}
+							{page.kind.value === 'article' && (
+								<div class="editor-template-entry">
+									<UiButton
+										data-action="apply-template"
+										disabled={
+											!page.application.ready.value ||
+											page.application.blocked.value ||
+											page.loading.value ||
+											page.pendingLoad.value ||
+											!!page.loadError.value
+										}
+										onClick={page.application.begin}
+									>
+										应用模板
+									</UiButton>
+									<span>选择已保存模板替换正文，支持撤销。</span>
+								</div>
+							)}
+							{page.application.message.value && (
+								<UiNotice message={page.application.message.value} />
+							)}
 							<RichTextEditor
 								onReady={(editor) => {
 									editorContainer.value = editor.getContainer();
+									page.application.editor.value = editor;
 								}}
 								imageKind={page.kind.value}
 								readonly={

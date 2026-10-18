@@ -23,6 +23,7 @@ import { useEditorRecovery } from './editor-recovery.store';
 import { useEditorExport } from './editor-export.store';
 import { useTemplatePersistence } from './editor-template.store';
 import { useSaveArticleTemplate } from './editor-save-template.store';
+import { useTemplateApplication } from './editor-apply-template.store';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -66,6 +67,16 @@ export function useEditorPage() {
 			!pendingLoad.value &&
 			!pendingDraft.value &&
 			!loadError.value
+		);
+	});
+	const application = useTemplateApplication(() => {
+		return (
+			kind.value === 'article' &&
+			!loading.value &&
+			!pendingLoad.value &&
+			!pendingDraft.value &&
+			!loadError.value &&
+			!saveAsTemplate.busy.value
 		);
 	});
 	const title = computed(() => {
@@ -176,6 +187,7 @@ export function useEditorPage() {
 		return !disposed &&
 			kind.value === 'article' &&
 			!draft.article.saving &&
+			!application.open.value &&
 			!loading.value &&
 			!loadError.value &&
 			!pendingLoad.value &&
@@ -759,6 +771,7 @@ export function useEditorPage() {
 	};
 	return {
 		saveAsTemplate,
+		application,
 		metadata,
 		reloadTemplate: () => {
 			pendingLoad.value = true;

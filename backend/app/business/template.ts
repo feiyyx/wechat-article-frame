@@ -6,6 +6,16 @@ import { templateMetadata } from '../lib/template-fields';
 import { articleFromTemplate } from '../lib/document-reuse';
 
 export default class TemplateBusiness extends Service {
+	async application(id: string, revision: number) {
+		return this.service.template.atRevision(id, revision, async (source) => {
+			await this.service.image.validate(source.resources, true);
+			return {
+				...source,
+				content: persistentArticleContent(source.content, source.resources),
+			};
+		});
+	}
+
 	async createArticle(id: string, revision: number, name: string) {
 		return this.service.template.atRevision(id, revision, (source) => {
 			return this.ctx.business.article.create(articleFromTemplate(source, name));

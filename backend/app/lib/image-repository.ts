@@ -227,9 +227,9 @@ export class ImageRepository {
 			throw error;
 		}
 	}
-	async validate(resources: ImageResource[]) {
+	async validate(resources: ImageResource[], verify = false) {
 		for (const resource of resources) {
-			const stored = (await this.read(resource.id)).resource;
+			const stored = (await this.read(resource.id, verify)).resource;
 			if (JSON.stringify(stored) !== JSON.stringify(resource)) {
 				throw new ApiError(
 					422,
