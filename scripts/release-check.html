@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+	<meta charset="utf-8" />
+	<title>C27 本地验收测量台</title>
+	<style>
+		body {
+			margin: 0;
+			font: 14px system-ui;
+			background: #f4f7f4;
+			color: #203d31;
+		}
+		header {
+			padding: 10px 16px;
+		}
+		button,
+		a {
+			margin: 3px;
+			padding: 6px 10px;
+		}
+		pre {
+			white-space: pre-wrap;
+			max-height: 180px;
+			overflow: auto;
+			margin: 8px 0;
+		}
+		iframe {
+			width: 100%;
+			height: calc(100vh - 245px);
+			border: 0;
+			background: white;
+		}
+	</style>
+	<header>
+		<strong>C27 本地验收测量台（独立临时数据，不用于日常编辑）</strong>
+		<div>
+			<button id="open">打开长文</button
+			><button id="bind">绑定当前编辑器 / 输入计时清零</button>
+			<button id="roundtrip">往返 10 次</button><button id="scroll">滚动 30 秒</button>
+			<button id="preview">预览刷新 10 次</button><button id="summary">读取测量结果</button>
+			<button data-control="offline">模拟服务不可用</button
+			><button data-control="online">恢复服务</button>
+			<button data-control="restart">重启测试后端</button>
+			<a href="/__release/source" target="_blank">真实复制源</a
+			><a href="/editor?kind=article" target="_blank">空白编辑器</a>
+		</div>
+		<pre id="result" role="status">
+请打开长文，等编辑器就绪，再绑定。测量页不改生产代码；往返操作会重新载入当前测试正文。</pre>
+	</header>
+	<iframe
+		title="被测文章工作台"
+		id="application"
+		src="/editor?kind=article&id=__ARTICLE_ID__"
+	></iframe>
+	<script type="module">
+		const frame = document.querySelector('#application');
+		const output = document.querySelector('#result');
+		let editor;
+		let inputs = [];
+		let saves = [];
+		let rounds;
+		let scrolling;
+		let previewing;
+		let removeListeners = () => {};
+		function p95(values) {
+			const sorted = [...values].sort((a, b) => a - b);
+			return {
+				count: sorted.length,
+				p95: Number(sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)]?.toFixed(2)),
+				max: Number(sorted.at(-1)?.toFixed(2)),
+			};
+		}
+		function report(extra) {
+			const body = editor?.getBody();
+			output.textContent = JSON.stringify(
+				{
+					inputTwoFramesMs: p95(inputs),
+					saveClickToSuccessMs: p95(saves),
+					roundtrip: rounds,
+					scroll: scrolling,
+					preview: previewing,
+					images: body
+						? [...body.querySelectorAll('img')].map((i) => ({
+								loaded: i.complete && i.naturalWidth > 0,
+								width: i.naturalWidth,
+							}))
+						: [],
+					...extra,
+				},
+				null,
+				2,
+			);
+		}
+		function twoFrames(win = frame.contentWindow) {
+			return new Promise((resolve) =>
+				win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)),
+			);
+		}
+		document.querySelector('#open').onclick = () => {
+			frame.src = '/editor?kind=article&id=__ARTICLE_ID__';
+		};
+		document.querySelector('#bind').onclick = () => {
+			removeListeners();
+			editor = frame.contentWindow.tinymce?.activeEditor;
+			if (!editor) {
+				output.textContent = '编辑器尚未就绪';
+				return;
+			}
+			inputs = [];
+			saves = [];
+			const doc = frame.contentDocument;
+			const body = editor.getBody();
+			const input = () => {
+				const start = performance.now();
+				void twoFrames(editor.getWin()).then(() => {
+					inputs.push(performance.now() - start);
+				});
+			};
+			body.addEventListener('input', input);
+			let saveStart;
+			const click = (event) => {
+				if (
+					event.target.closest('[data-action="save-document"]') ||
+					event.target.closest('button')?.textContent.trim() === '保存文章'
+				)
+					saveStart = performance.now();
+			};
+			doc.addEventListener('click', click, true);
+			const observer = new MutationObserver(() => {
+				if (
+					saveStart !== undefined &&
+					doc.querySelector('.editor-save-status [role="status"]')?.textContent ===
+						'已保存'
+				) {
+					saves.push(performance.now() - saveStart);
+					saveStart = undefined;
+				}
+			});
+			observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+			removeListeners = () => {
+				body.removeEventListener('input', input);
+				doc.removeEventListener('click', click, true);
+				observer.disconnect();
+			};
+			report({
+				bound: true,
+				userAgent: navigator.userAgent,
+				characters: body.innerText.length,
+			});
+		};
+		document.querySelector('#roundtrip').onclick = async () => {
+			if (!editor) return;
+			const html = editor.getContent();
+			const load = [];
+			const read = [];
+			for (let i = 0; i < 10; i++) {
+				let begin = performance.now();
+				editor.setContent(html);
+				load.push(performance.now() - begin);
+				begin = performance.now();
+				editor.getContent();
+				read.push(performance.now() - begin);
+				await twoFrames();
+			}
+			rounds = { setContentMs: p95(load), getContentMs: p95(read) };
+			report();
+		};
+		document.querySelector('#scroll').onclick = async () => {
+			if (!editor) return;
+			output.textContent = '正在程序驱动上下滚动 30 秒，请保持本标签页可见。';
+			const doc = editor.getDoc();
+			const win = editor.getWin();
+			const gaps = [];
+			const started = performance.now();
+			let previous;
+			let position = 0;
+			let direction = 1;
+			let reachedEnd = false;
+			await new Promise((resolve) => {
+				function tick(now) {
+					if (previous) gaps.push(now - previous);
+					previous = now;
+					const max = doc.documentElement.scrollHeight - win.innerHeight;
+					position = Math.min(max, Math.max(0, position + direction * 180));
+					win.scrollTo(0, position);
+					if (max > 0 && position >= max) {
+						reachedEnd = true;
+					}
+					if (position >= max || position <= 0) direction *= -1;
+					if (now - started < 30000) win.requestAnimationFrame(tick);
+					else resolve();
+				}
+				win.requestAnimationFrame(tick);
+			});
+			scrolling = {
+				...p95(gaps),
+				durationMs: performance.now() - started,
+				pausesOver200Ms: gaps.filter((n) => n >= 200).length,
+				reachedEnd,
+				visibility: document.visibilityState,
+			};
+			report();
+		};
+		document.querySelector('#preview').onclick = async () => {
+			const doc = frame.contentDocument;
+			const toggle = doc.querySelector('[role="switch"]');
+			if (!toggle) {
+				output.textContent = '没有找到即时预览开关';
+				return;
+			}
+			const values = [];
+			for (let i = 0; i < 10; i++) {
+				if (toggle.getAttribute('aria-checked') === 'true') {
+					toggle.click();
+					await twoFrames();
+				}
+				const start = performance.now();
+				toggle.click();
+				await new Promise((resolve, reject) => {
+					const deadline = performance.now() + 5000;
+					function inspect() {
+						const phone = doc.querySelector('iframe.phone-screen');
+						if (phone?.contentDocument?.body?.textContent.includes('C27 长文首段')) {
+							resolve();
+							return;
+						}
+						if (performance.now() > deadline) {
+							reject(new Error('预览超时'));
+							return;
+						}
+						frame.contentWindow.requestAnimationFrame(inspect);
+					}
+					inspect();
+				});
+				await twoFrames();
+				values.push(performance.now() - start);
+			}
+			previewing = p95(values);
+			report();
+		};
+		document.querySelector('#summary').onclick = () => report();
+		for (const button of document.querySelectorAll('[data-control]'))
+			button.onclick = async () => {
+				const response = await fetch('/__release/control', {
+					method: 'POST',
+					body: button.dataset.control,
+				});
+				report({ control: button.dataset.control, success: response.ok });
+			};
+	</script>
+</html>

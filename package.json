@@ -31,7 +31,8 @@
 		"check": "npm run check:env && npm run format:check && npm run lint && npm run typecheck && npm test",
 		"start": "npm start --workspace backend",
 		"test:docker": "node scripts/check-docker.mjs",
-		"test:docker-data": "node scripts/check-docker-data.mjs"
+		"test:docker-data": "node scripts/check-docker-data.mjs",
+		"dev:release-check": "node scripts/release-check.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
