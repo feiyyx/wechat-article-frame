@@ -19,6 +19,8 @@ secrets/
 
 # Runtime data must stay outside version control
 data/
+backups/
+data-restored*/
 uploads/
 logs/
 run/

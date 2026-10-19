@@ -40,7 +40,7 @@ COPY --from=production-dependencies /app/backend/node_modules ./backend/node_mod
 COPY --from=build /app/backend/dist ./backend/dist
 COPY --from=build /app/backend/dist/package.json ./backend/package.json
 COPY --from=build /app/frontend/dist ./frontend/dist
-COPY backend/scripts/run.cjs backend/scripts/healthcheck.cjs ./backend/scripts/
+COPY backend/scripts/run.cjs backend/scripts/healthcheck.cjs backend/scripts/data-directory.cjs ./backend/scripts/
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 VOLUME ["/app/data"]

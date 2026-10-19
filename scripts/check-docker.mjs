@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2),
 	imageOption = args.indexOf('--image');
-const image = imageOption < 0 ? 'wechat-article-frame:c25' : args[imageOption + 1];
+const image = imageOption < 0 ? 'wechat-article-frame:c26' : args[imageOption + 1];
 if (
 	!image ||
 	args.some((arg, index) => {

@@ -1,0 +1,20 @@
+services:
+  app:
+    image: ${APP_IMAGE:-wechat-article-frame:c26}
+    build: .
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      DATA_DIR: /app/data
+      HOST: 0.0.0.0
+      PORT: "7001"
+      APP_KEYS:
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8088}:7001"
+    volumes:
+      # Equivalent to ./data:/app/data by default; refuse an absent host directory.
+      - type: bind
+        source: ${DATA_PATH:-./data}
+        target: /app/data
+        bind:
+          create_host_path: false
+    stop_grace_period: 15s

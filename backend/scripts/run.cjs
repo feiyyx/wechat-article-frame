@@ -45,6 +45,7 @@ if (process.argv[2] === 'dev') {
 	if (!existsSync(path.join(publicDirectory, 'index.html'))) {
 		throw new Error('缺少前端生产产物，请先执行 npm run build。');
 	}
+	require('./data-directory.cjs').initializeDataDirectory(process.env.DATA_DIR);
 	require('egg').startCluster({
 		baseDir,
 		port,
