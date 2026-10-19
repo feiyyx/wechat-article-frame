@@ -177,3 +177,16 @@ export async function exportSavedArticle(id: string, deleted: boolean, signal?: 
 		signal,
 	);
 }
+
+export async function exportSavedTemplate(id: string, deleted: boolean, signal?: AbortSignal) {
+	const { articleIdSchema } = await import('../../../backend/app/lib/article-document');
+	const parsed = articleIdSchema.safeParse(id);
+	if (!parsed.success) {
+		throw new DocumentRequestError('INVALID_ID', '模板 ID 不正确。');
+	}
+	return requestArchive(
+		`/api/templates/${parsed.data}/export${deleted ? '?deleted=true' : ''}`,
+		undefined,
+		signal,
+	);
+}

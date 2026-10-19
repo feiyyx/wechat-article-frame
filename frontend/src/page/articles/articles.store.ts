@@ -17,9 +17,9 @@ import {
 import { useEditorDraftStore } from '../../store/editor.store';
 import { useArticleListPreview } from './articles-preview.store';
 import { exportSavedArticle } from '../../request/archive';
-import { downloadArchive } from '../../component/editor/archive-download';
-import { downloadBodyBackup } from '../../component/editor/editor-backup';
-import { useArchiveImport } from './articles-import.store';
+import { useSavedArchiveExport } from '../../component/editor/saved-archive-export.store';
+import { useImportedPreview } from '../../component/editor/imported-preview.store';
+import { useArchiveImport } from '../../component/editor/archive-import.store';
 import { articleMetadata } from '../../../../backend/app/lib/article-fields';
 
 type ArticleAction = { kind: 'new' } | { kind: 'open'; article: ArticleMetadata };
@@ -47,9 +47,16 @@ export function useArticlesPage() {
 	const deleteError = ref('');
 	const mutating = ref('');
 	const pendingAction = ref<ArticleAction | null>(null);
-	const exporting = ref('');
-	const exportFallback = ref<ArticleMetadata | null>(null);
-	let exportController: AbortController | undefined;
+	const archiveExport = useSavedArchiveExport<ArticleMetadata>({
+		read: readArticle,
+		export: exportSavedArticle,
+		error: actionError,
+		message,
+	});
+	const exporting = archiveExport.exporting,
+		exportFallback = archiveExport.fallback;
+	const exportArticle = archiveExport.download,
+		backupSavedBody = archiveExport.backupBody;
 	let disposed = false;
 	let epoch = 0;
 	let listController: AbortController | undefined;
@@ -67,6 +74,10 @@ export function useArticlesPage() {
 		if (disposed) {
 			return;
 		}
+		if (document.type === 'template') {
+			await router.push({ path: '/templates', query: { imported: document.id } });
+			return;
+		}
 		if (deletedMode.value) {
 			await router.replace({ path: '/articles' });
 		}
@@ -75,60 +86,6 @@ export function useArticlesPage() {
 			await preview.select(articleMetadata(document));
 		}
 	});
-	async function exportArticle(article: ArticleMetadata) {
-		if (exporting.value) {
-			return;
-		}
-		exportController = new AbortController();
-		const signal = exportController.signal;
-		exporting.value = article.id;
-		actionError.value = '';
-		message.value = '';
-		exportFallback.value = null;
-		try {
-			const archive = await exportSavedArticle(
-				article.id,
-				Boolean(article.deletedAt),
-				signal,
-			);
-			if (!disposed && !signal.aborted) {
-				downloadArchive(archive);
-				message.value = `已发起服务器保存版本的文档包下载：${archive.images} 个本地图片已包含；${archive.externalImages} 个外链仅保留 URL，显示依赖原站。`;
-			}
-		} catch (error) {
-			if (!disposed && !signal.aborted) {
-				actionError.value =
-					error instanceof Error ? error.message : '文档包导出失败，请重试。';
-				exportFallback.value = article;
-			}
-		} finally {
-			exporting.value = '';
-		}
-	}
-	async function backupSavedBody() {
-		const target = exportFallback.value;
-		if (!target || exporting.value) {
-			return;
-		}
-		exportController = new AbortController();
-		const signal = exportController.signal;
-		exporting.value = target.id;
-		try {
-			const document = await readArticle(target.id, signal, Boolean(target.deletedAt));
-			if (!disposed && !signal.aborted) {
-				downloadBodyBackup(document.name, document.content);
-				message.value =
-					'已发起正文 HTML 下载；不包含本地图片文件，图片仍依赖原服务器或原站。';
-			}
-		} catch (error) {
-			if (!disposed && !signal.aborted) {
-				actionError.value =
-					error instanceof Error ? error.message : '正文备份读取失败，请重试。';
-			}
-		} finally {
-			exporting.value = '';
-		}
-	}
 	async function refresh() {
 		if (renaming.value || opening.value || mutating.value) {
 			return;
@@ -392,7 +349,7 @@ export function useArticlesPage() {
 	}
 	onBeforeUnmount(() => {
 		disposed = true;
-		exportController?.abort();
+		archiveExport.reset();
 		epoch++;
 		listController?.abort();
 		openController?.abort();
@@ -411,7 +368,7 @@ export function useArticlesPage() {
 		deletedMode,
 		() => {
 			listController?.abort();
-			exportController?.abort();
+			archiveExport.reset();
 			exportFallback.value = null;
 			actionError.value = '';
 			message.value = '';
@@ -422,6 +379,16 @@ export function useArticlesPage() {
 		},
 		{ immediate: true },
 	);
+	useImportedPreview({
+		refresh,
+		items: () => {
+			return data.value.articles;
+		},
+		select: preview.select,
+		message: (value) => {
+			message.value = value;
+		},
+	});
 	return {
 		importer,
 		exporting,

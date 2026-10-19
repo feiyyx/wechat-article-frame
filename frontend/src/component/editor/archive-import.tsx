@@ -1,11 +1,11 @@
-import { defineComponent, type PropType } from 'vue';
-import type { useArchiveImport } from './articles-import.store';
-import UiDialog from '../../component/ui/dialog';
-import UiButton from '../../component/ui/button';
-import UiNotice from '../../component/ui/notice';
+import { defineComponent, ref, type PropType } from 'vue';
+import type { useArchiveImport } from './archive-import.store';
+import UiDialog from '../ui/dialog';
+import UiButton from '../ui/button';
+import UiNotice from '../ui/notice';
 
 export default defineComponent({
-	name: 'ArticleImport',
+	name: 'ArchiveImport',
 	props: {
 		state: { type: Object as PropType<ReturnType<typeof useArchiveImport>>, required: true },
 	},
@@ -22,7 +22,7 @@ export default defineComponent({
 					)}
 					{state.pending.value && (
 						<UiDialog
-							title="导入为新文章"
+							title="导入为新文档"
 							busy={state.busy.value}
 							onClose={state.cancel}
 						>
@@ -34,12 +34,9 @@ export default defineComponent({
 												{state.pending.value?.name}
 											</p>
 											<p>
-												每次导入都创建独立文章和图片资源。完成后可先在列表预览，再打开继续编辑。
+												每次导入都创建独立文章或模板及图片资源，按包内类型进入对应列表预览，不覆盖现有文档或当前编辑内容。
 											</p>
-											<p>
-												支持本应用导出的文章 ZIP，最大 128
-												MiB。模板导入入口尚未开放。
-											</p>
+											<p>支持本应用导出的文章和模板 ZIP，最大 128 MiB。</p>
 											{state.busy.value && (
 												<p role="status">
 													正在上传、校验图片并导入，请稍候…
@@ -73,8 +70,8 @@ export default defineComponent({
 												onClick={state.confirm}
 											>
 												{state.error.value
-													? '重试导入为新文章'
-													: '导入为新文章'}
+													? '重试导入为新文档'
+													: '导入为新文档'}
 											</UiButton>
 										</>
 									);
@@ -82,6 +79,46 @@ export default defineComponent({
 							}}
 						</UiDialog>
 					)}
+				</>
+			);
+		};
+	},
+});
+
+export const ArchiveImportButton = defineComponent({
+	name: 'ArchiveImportButton',
+	props: {
+		state: { type: Object as PropType<ReturnType<typeof useArchiveImport>>, required: true },
+		disabled: Boolean,
+	},
+	setup(props) {
+		const input = ref<HTMLInputElement>();
+		return () => {
+			return (
+				<>
+					<input
+						ref={input}
+						type="file"
+						accept=".zip,application/zip"
+						hidden
+						disabled={props.disabled}
+						onChange={(event) => {
+							const field = event.target as HTMLInputElement;
+							if (!props.disabled) {
+								props.state.select(field.files?.[0]);
+							}
+							field.value = '';
+						}}
+					/>
+					<UiButton
+						data-action="import-package"
+						disabled={props.disabled}
+						onClick={() => {
+							return input.value?.click();
+						}}
+					>
+						导入文档包
+					</UiButton>
 				</>
 			);
 		};

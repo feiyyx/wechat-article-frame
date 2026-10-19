@@ -10,13 +10,12 @@ import UiState from '../../component/ui/state';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useArticlesPage, articleTime } from './articles.store';
 import './articles.scss';
-import ArticleImport from './articles-import';
+import ArchiveImport, { ArchiveImportButton } from '../../component/editor/archive-import';
 
 export default defineComponent({
 	name: 'ArticlesPage',
 	setup() {
 		const page = useArticlesPage();
-		const importInput = ref<HTMLInputElement>();
 		const renameInput = ref<HTMLInputElement>();
 		const cancelButton = ref<HTMLButtonElement>();
 		const deleteCancel = ref<HTMLButtonElement>();
@@ -93,26 +92,10 @@ export default defineComponent({
 							<p>从这里继续创作，找到最近保存的文章。</p>
 						</div>
 						<div class="articles-actions">
-							<input
-								ref={importInput}
-								type="file"
-								accept=".zip,application/zip"
-								hidden
-								onChange={(event) => {
-									const input = event.target as HTMLInputElement;
-									page.importer.select(input.files?.[0]);
-									input.value = '';
-								}}
-							/>
-							<UiButton
-								data-action="import-package"
+							<ArchiveImportButton
+								state={page.importer}
 								disabled={disabled || Boolean(page.exporting.value)}
-								onClick={() => {
-									importInput.value?.click();
-								}}
-							>
-								导入文档包
-							</UiButton>
+							/>
 							<UiButton
 								data-action="refresh-list"
 								disabled={disabled}
@@ -133,7 +116,7 @@ export default defineComponent({
 							</UiButton>
 						</div>
 					</header>
-					<ArticleImport state={page.importer} />
+					<ArchiveImport state={page.importer} />
 					<nav class="article-list-modes" aria-label="文章列表范围">
 						<UiButton
 							data-action="view-active"

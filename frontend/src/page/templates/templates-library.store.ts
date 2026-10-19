@@ -13,6 +13,10 @@ import type {
 import { templateMetadata } from '../../../../backend/app/lib/template-fields';
 import { useDocumentListPreview } from '../../component/preview/document-list-preview.store';
 import { useEditorDraftStore } from '../../store/editor.store';
+import { useArchiveImport } from '../../component/editor/archive-import.store';
+import { useSavedArchiveExport } from '../../component/editor/saved-archive-export.store';
+import { useImportedPreview } from '../../component/editor/imported-preview.store';
+import { exportSavedTemplate } from '../../request/archive';
 import {
 	listTemplates,
 	readTemplate,
@@ -35,6 +39,12 @@ export function useTemplateLibrary() {
 	const loadError = ref('');
 	const actionError = ref('');
 	const message = ref('');
+	const archiveExport = useSavedArchiveExport<TemplateMetadata>({
+		read: readTemplate,
+		export: exportSavedTemplate,
+		error: actionError,
+		message,
+	});
 	const opening = ref('');
 	const mutating = ref('');
 	const renaming = ref(false);
@@ -59,7 +69,7 @@ export function useTemplateLibrary() {
 	let openEpoch = 0;
 	let scope = 0;
 	let disposed = false;
-	const busy = computed(() => {
+	const editingBusy = computed(() => {
 		return (
 			draft.writing() ||
 			renaming.value ||
@@ -68,6 +78,25 @@ export function useTemplateLibrary() {
 			creatingArticle.value
 		);
 	});
+	const importer = useArchiveImport(async (document) => {
+		if (disposed) {
+			return;
+		}
+		if (document.type === 'article') {
+			await router.push({ path: '/articles', query: { imported: document.id } });
+			return;
+		}
+		if (deletedMode.value) {
+			await router.replace({ path: '/templates' });
+		}
+		await refresh();
+		if (!disposed) {
+			await preview.select(templateMetadata(document));
+		}
+	});
+	const busy = computed(() => {
+		return editingBusy.value || importer.busy.value || !!archiveExport.exporting.value;
+	});
 	const locked = computed(() => {
 		return (
 			busy.value ||
@@ -75,7 +104,8 @@ export function useTemplateLibrary() {
 			!!renameTarget.value ||
 			!!deleteTarget.value ||
 			!!pendingOpen.value ||
-			!!articleTarget.value
+			!!articleTarget.value ||
+			!!importer.pending.value
 		);
 	});
 	function protect(target: TemplateMetadata, error: unknown) {
@@ -88,7 +118,7 @@ export function useTemplateLibrary() {
 	}
 	async function refresh() {
 		if (
-			busy.value ||
+			editingBusy.value ||
 			renameTarget.value ||
 			deleteTarget.value ||
 			pendingOpen.value ||
@@ -385,6 +415,7 @@ export function useTemplateLibrary() {
 	watch(
 		deletedMode,
 		() => {
+			archiveExport.reset();
 			scope++;
 			listEpoch++;
 			openEpoch++;
@@ -421,7 +452,22 @@ export function useTemplateLibrary() {
 		listController?.abort();
 		openController?.abort();
 	});
+	useImportedPreview({
+		refresh,
+		items: () => {
+			return data.value.templates;
+		},
+		select: preview.select,
+		message: (value) => {
+			message.value = value;
+		},
+	});
 	return {
+		importer,
+		exporting: archiveExport.exporting,
+		exportTemplate: archiveExport.download,
+		exportFallback: archiveExport.fallback,
+		backupSavedBody: archiveExport.backupBody,
 		articleTarget,
 		articleName,
 		articleError,

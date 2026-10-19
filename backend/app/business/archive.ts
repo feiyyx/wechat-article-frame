@@ -5,6 +5,7 @@ import type { ArchiveInput } from '../lib/archive-document';
 import type { ArchiveImage } from '../lib/archive-builder';
 import { persistentArticleContent } from '../lib/article-content';
 import { articleInput } from '../lib/article-fields';
+import { templateInput } from '../lib/template-fields';
 import { imageIdFromUrl } from '../lib/image-resource';
 import { cleanArticleUrl } from '../lib/article-html';
 import { archiveMaxBytes } from '../lib/archive-policy';
@@ -16,14 +17,10 @@ import { imageUrl, imageIdFromUrl as imageId } from '../lib/image-policy';
 export default class ArchiveBusiness extends Service {
 	async restore(stream: IncomingMessage) {
 		return this.service.archive.restore(stream, (source) => {
-			if (source.type !== 'article') {
-				throw new ApiError(
-					422,
-					'ARCHIVE_TYPE_UNSUPPORTED',
-					'这是模板文档包。模板导入入口尚未开放，请选择文章文档包。',
-				);
-			}
-			const input = articleInput({ ...source, type: 'article' });
+			const input: ArchiveInput =
+				source.type === 'template'
+					? templateInput({ ...source, type: 'template' })
+					: articleInput({ ...source, type: 'article' });
 			return (resources) => {
 				const dom = new JSDOM('');
 				try {
@@ -68,6 +65,10 @@ export default class ArchiveBusiness extends Service {
 				}
 			};
 		});
+	}
+	async savedTemplate(id: string, deleted: boolean) {
+		const document = await this.ctx.business.template.read(id, deleted);
+		return this.current(templateInput(document));
 	}
 	async saved(id: string, deleted: boolean) {
 		const document = await this.ctx.business.article.read(id, deleted);

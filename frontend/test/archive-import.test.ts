@@ -11,7 +11,7 @@ import { createMemoryHistory } from 'vue-router';
 import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
-import { importArticlePackage } from '../src/request/archive-import';
+import { importDocumentPackage } from '../src/request/archive-import';
 import { articleMetadata } from '../../backend/app/lib/article-fields';
 import type { ArticleDocument } from '../../backend/app/lib/article-document';
 import { archiveMaxBytes } from '../../backend/app/lib/archive-policy';
@@ -60,7 +60,7 @@ beforeEach(() => {
 	documents = [];
 	jest.spyOn(window, 'scrollTo').mockImplementation(() => {
 	});
-	jest.mocked(importArticlePackage)
+	jest.mocked(importDocumentPackage)
 		.mockReset()
 		.mockImplementation(async () => {
 			documents.push(imported);
@@ -127,7 +127,7 @@ test('file selection opens explicit new-article confirmation and cancellation le
 	const before = draft.articleEditingFingerprint();
 	await choose(view);
 	expect(view.get('[role="dialog"]').text()).toContain('文档包.zip');
-	expect(importArticlePackage).not.toHaveBeenCalled();
+	expect(importDocumentPackage).not.toHaveBeenCalled();
 	await view.get('[data-dialog-cancel]').trigger('click');
 	expect(view.find('[role="dialog"]').exists()).toBe(false);
 	expect(draft.articleEditingFingerprint()).toBe(before);
@@ -140,7 +140,7 @@ test('successful import refreshes the normal list and previews the new saved doc
 	await choose(view);
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
-	expect(importArticlePackage).toHaveBeenCalledWith(file, expect.any(AbortSignal));
+	expect(importDocumentPackage).toHaveBeenCalledWith(file, expect.any(AbortSignal));
 	expect(view.find('[role="dialog"]').exists()).toBe(false);
 	expect(view.find(`[data-article-id="${imported.id}"]`).exists()).toBe(true);
 	expect(view.text()).toContain('已导入新文章');
@@ -160,7 +160,7 @@ test('broken package or storage errors retain the original selected file for ret
 	const { view, draft } = await open();
 	draft.update('article', '<p>保护正文</p>');
 	const before = draft.articleEditingFingerprint();
-	jest.mocked(importArticlePackage).mockRejectedValueOnce(
+	jest.mocked(importDocumentPackage).mockRejectedValueOnce(
 		new Error('图片缺失，请重新导出完整包。'),
 	);
 	await choose(view);
@@ -171,7 +171,7 @@ test('broken package or storage errors retain the original selected file for ret
 	expect(draft.articleEditingFingerprint()).toBe(before);
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
-	expect(importArticlePackage).toHaveBeenCalledTimes(2);
+	expect(importDocumentPackage).toHaveBeenCalledTimes(2);
 	expect(view.text()).toContain('已导入新文章');
 });
 test('oversized files are rejected before opening a confirmation or sending bytes', async () => {
@@ -181,7 +181,7 @@ test('oversized files are rejected before opening a confirmation or sending byte
 	await choose(view, large);
 	expect(view.find('[role="dialog"]').exists()).toBe(false);
 	expect(view.text()).toContain('128 MiB');
-	expect(importArticlePackage).not.toHaveBeenCalled();
+	expect(importDocumentPackage).not.toHaveBeenCalled();
 });
 test('the same file can be deliberately imported again as another independent article', async () => {
 	const { view } = await open();
@@ -189,14 +189,14 @@ test('the same file can be deliberately imported again as another independent ar
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
 	const second = { ...imported, id: '00000000-0000-4000-8000-000000000912' };
-	jest.mocked(importArticlePackage).mockImplementation(async () => {
+	jest.mocked(importDocumentPackage).mockImplementation(async () => {
 		documents.push(second);
 		return second;
 	});
 	await choose(view);
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
-	expect(importArticlePackage).toHaveBeenCalledTimes(2);
+	expect(importDocumentPackage).toHaveBeenCalledTimes(2);
 	expect(view.find(`[data-article-id="${second.id}"]`).exists()).toBe(true);
 });
 test('busy imports prevent duplicate submission and a late response after unmount does not replace the current draft', async () => {
@@ -204,14 +204,14 @@ test('busy imports prevent duplicate submission and a late response after unmoun
 	draft.update('article', '<p>保留输入</p>');
 	const before = draft.articleEditingFingerprint();
 	const pending = deferred<ArticleDocument>();
-	jest.mocked(importArticlePackage).mockReturnValue(pending.promise);
+	jest.mocked(importDocumentPackage).mockReturnValue(pending.promise);
 	await choose(view);
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
 	expect(view.get('[data-action="confirm-import"]').attributes('disabled')).toBeDefined();
 	expect(view.get('[data-dialog-cancel]').attributes('disabled')).toBeDefined();
 	expect(view.text()).toContain('正在上传、校验');
-	const signal = jest.mocked(importArticlePackage).mock.calls[0]?.[1];
+	const signal = jest.mocked(importDocumentPackage).mock.calls[0]?.[1];
 	view.unmount();
 	wrapper = undefined;
 	expect(signal?.aborted).toBe(true);

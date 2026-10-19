@@ -7,14 +7,13 @@ import { archiveMaxBytes } from '../lib/archive-policy';
 import { unpackArchive } from '../lib/archive-unpack';
 import { ArchiveRepository } from '../lib/archive-repository';
 import { serialDocumentWrite } from '../lib/document-repository';
-import type { ArticleDocument } from '../lib/article-document';
 import type { ImageResource } from '../lib/image-resource';
 import { ApiError } from '../lib/api-error';
 
 export default class ArchiveService extends Service {
 	async restore(
 		stream: IncomingMessage,
-		project: (source: ArchiveDocument) => (resources: ImageResource[]) => ArticleDocument,
+		project: (source: ArchiveDocument) => (resources: ImageResource[]) => ArchiveDocument,
 	) {
 		return serialDocumentWrite(
 			join(this.config.storage.directory, '.staging', 'archive-import'),
@@ -53,7 +52,7 @@ export default class ArchiveService extends Service {
 					throw new ApiError(
 						503,
 						'IMPORT_STORAGE_ERROR',
-						'导入失败，请检查服务器数据目录权限和磁盘空间后重试。已有文章和当前草稿仍保留。',
+						'导入失败，请检查服务器数据目录权限和磁盘空间后重试。已有文档和当前编辑内容仍保留。',
 					);
 				}
 			},

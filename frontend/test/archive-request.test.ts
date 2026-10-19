@@ -4,7 +4,11 @@ import {
 	jest,
 	test,
 } from '@jest/globals';
-import { exportCurrentDocument, exportSavedArticle } from '../src/request/archive';
+import {
+	exportCurrentDocument,
+	exportSavedArticle,
+	exportSavedTemplate,
+} from '../src/request/archive';
 import type { ArchiveInput } from '../../backend/app/lib/archive-document';
 import { archiveMaxBytes } from '../../backend/app/lib/archive-policy';
 import { fetchMock } from './setup';
@@ -188,4 +192,16 @@ test('request timeout aborts without yielding a download result', async () => {
 	const checked = expect(pending).rejects.toThrow('超时');
 	await jest.advanceTimersByTimeAsync(60000);
 	await checked;
+});
+
+test('template saved export uses its own namespace and validates IDs before requesting bytes', async () => {
+	serve(response());
+	await exportSavedTemplate(id, true);
+	expect(fetchMock).toHaveBeenLastCalledWith(
+		`/api/templates/${id}/export?deleted=true`,
+		expect.objectContaining({ method: 'GET' }),
+	);
+	fetchMock.mockClear();
+	await expect(exportSavedTemplate('../article', false)).rejects.toThrow('模板 ID');
+	expect(fetchMock).not.toHaveBeenCalled();
 });

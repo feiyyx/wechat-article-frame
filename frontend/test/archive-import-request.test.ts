@@ -4,7 +4,7 @@ import {
 	jest,
 	test,
 } from '@jest/globals';
-import { importArticlePackage } from '../src/request/archive-import';
+import { importDocumentPackage } from '../src/request/archive-import';
 import { archiveMaxBytes } from '../../backend/app/lib/archive-policy';
 import { fetchMock } from './setup';
 
@@ -45,7 +45,7 @@ afterEach(() => {
 });
 test('imports binary file bytes with CSRF and validates the newly created article response', async () => {
 	serve();
-	await expect(importArticlePackage(file)).resolves.toEqual(document);
+	await expect(importDocumentPackage(file)).resolves.toEqual(document);
 	expect(fetchMock).toHaveBeenLastCalledWith(
 		'/api/archives/import',
 		expect.objectContaining({
@@ -60,20 +60,20 @@ test('imports binary file bytes with CSRF and validates the newly created articl
 	);
 });
 test('refuses empty and excessive files without making a network request', async () => {
-	await expect(importArticlePackage(new File([], 'empty.zip'))).rejects.toThrow('128 MiB');
+	await expect(importDocumentPackage(new File([], 'empty.zip'))).rejects.toThrow('128 MiB');
 	const large = new File(['small actual bytes'], 'large.zip');
 	Object.defineProperty(large, 'size', { value: archiveMaxBytes + 1 });
-	await expect(importArticlePackage(large)).rejects.toThrow('128 MiB');
+	await expect(importDocumentPackage(large)).rejects.toThrow('128 MiB');
 	expect(fetchMock).not.toHaveBeenCalled();
 });
 test.each([
-	{ ...document, type: 'template' },
+	{ ...document, type: 'unknown' },
 	{ ...document, revision: 2 },
 	{ ...document, deletedAt: '2026-10-14T00:00:00.000Z' },
 	{ ...document, sourceArticleId: document.id },
 ])('never treats an unexpected created-document response as confirmed success', async (data) => {
 	serve(data);
-	await expect(importArticlePackage(file)).rejects.toThrow('刷新文章列表核对');
+	await expect(importDocumentPackage(file)).rejects.toThrow('刷新文章或模板列表核对');
 });
 test('preserves specific corrupt/version/resource errors from the server', async () => {
 	fetchMock.mockResolvedValue({
@@ -88,16 +88,16 @@ test('preserves specific corrupt/version/resource errors from the server', async
 			};
 		},
 	});
-	await expect(importArticlePackage(file)).rejects.toThrow('未知文档包版本');
+	await expect(importDocumentPackage(file)).rejects.toThrow('未知文档包版本');
 });
 test('a network interruption reports uncertainty so retry does not silently create duplicate articles', async () => {
 	fetchMock.mockRejectedValue(new Error('connection lost'));
-	await expect(importArticlePackage(file)).rejects.toThrow('刷新文章列表核对后再重试');
+	await expect(importDocumentPackage(file)).rejects.toThrow('刷新文章或模板列表核对后再重试');
 });
 test('pre-cancelled imports do not upload bytes', async () => {
 	const controller = new AbortController();
 	controller.abort();
-	await expect(importArticlePackage(file, controller.signal)).rejects.toThrow('已取消或超时');
+	await expect(importDocumentPackage(file, controller.signal)).rejects.toThrow('已取消或超时');
 	expect(fetchMock).not.toHaveBeenCalled();
 });
 test('a 60-second timeout aborts the upload and explains that the list must be checked before retrying', async () => {
@@ -113,8 +113,14 @@ test('a 60-second timeout aborts the upload and explains that the list must be c
 			);
 		});
 	});
-	const pending = importArticlePackage(file);
+	const pending = importDocumentPackage(file);
 	const assertion = expect(pending).rejects.toThrow('再次导入会创建另一个副本');
 	await jest.advanceTimersByTimeAsync(60000);
 	await assertion;
+});
+
+test('validates and returns a new template document without converting it to an article', async () => {
+	const template = { ...document, type: 'template' };
+	serve(template);
+	await expect(importDocumentPackage(file)).resolves.toEqual(template);
 });

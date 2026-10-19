@@ -1,9 +1,9 @@
 import { ref, markRaw, onBeforeUnmount } from 'vue';
 import { archiveMaxBytes } from '../../../../backend/app/lib/archive-policy';
-import type { ArticleDocument } from '../../../../backend/app/lib/article-document';
-import { importArticlePackage } from '../../request/archive-import';
+import type { ImportedDocument } from '../../../../backend/app/lib/archive-document';
+import { importDocumentPackage } from '../../request/archive-import';
 
-export function useArchiveImport(onSuccess: (document: ArticleDocument) => Promise<void>) {
+export function useArchiveImport(onSuccess: (document: ImportedDocument) => Promise<void>) {
 	const pending = ref<File | null>(null);
 	const busy = ref(false);
 	const error = ref('');
@@ -42,17 +42,18 @@ export function useArchiveImport(onSuccess: (document: ArticleDocument) => Promi
 		error.value = '';
 		controller = new AbortController();
 		try {
-			const saved = await importArticlePackage(file, controller.signal);
+			const saved = await importDocumentPackage(file, controller.signal);
 			if (disposed) {
 				return;
 			}
 			pending.value = null;
-			message.value = `已导入新文章“${saved.name}”。可在列表预览或打开继续编辑；当前编辑内容仍保留。`;
+			message.value = `已导入新${saved.type === 'template' ? '模板' : '文章'}“${saved.name}”。可在列表预览或打开继续编辑；当前编辑内容仍保留。`;
 			try {
 				await onSuccess(saved);
 			} catch {
 				if (!disposed) {
-					error.value = '文章已成功导入，但列表或预览未能刷新，请手动刷新文章列表。';
+					error.value =
+						'文档已成功导入，但列表或预览未能刷新，请手动刷新文章或模板列表。';
 				}
 			}
 		} catch (failure) {

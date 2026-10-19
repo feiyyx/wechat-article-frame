@@ -118,12 +118,14 @@ describe('article package import API', () => {
 		assert.match(saved.content, /color:\s*red/);
 		assert.equal(/script|onclick|javascript|iframe/i.test(saved.content), false);
 	});
-	it('refuses template packages at the article entry point and never creates an article of the wrong type', async () => {
+	it('routes template packages to the template namespace and never creates an article of the wrong type', async () => {
 		const before = (await app.httpRequest().get('/api/articles').expect(200)).body.data.articles
 			.length;
 		const fixture = await archiveFixture({ type: 'template', image: false });
-		const result = await restore(fixture.archive, 422);
-		assert.equal(result.body.error.code, 'ARCHIVE_TYPE_UNSUPPORTED');
+		const result = await restore(fixture.archive);
+		assert.equal(result.body.data.type, 'template');
+		await app.httpRequest().get(`/api/templates/${result.body.data.id}`).expect(200);
+		await app.httpRequest().get(`/api/articles/${result.body.data.id}`).expect(404);
 		assert.equal(
 			(await app.httpRequest().get('/api/articles').expect(200)).body.data.articles.length,
 			before,

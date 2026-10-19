@@ -10,6 +10,7 @@ import UiNotice from '../../component/ui/notice';
 import UiState from '../../component/ui/state';
 import UiDialog from '../../component/ui/dialog';
 import DocumentNameDialog from '../../component/ui/document-name-dialog';
+import ArchiveImport, { ArchiveImportButton } from '../../component/editor/archive-import';
 import PhonePreview from '../../component/preview/phone-preview';
 import { useTemplatesPage } from './templates.store';
 import '../articles/articles.scss';
@@ -90,6 +91,10 @@ export default defineComponent({
 							<p>找到已保存的模板，继续编辑和整理常用排版。</p>
 						</div>
 						<div class="articles-actions">
+							<ArchiveImportButton
+								state={library.importer}
+								disabled={library.locked.value}
+							/>
 							<UiButton
 								data-action="refresh-list"
 								loading={library.loading.value}
@@ -108,6 +113,7 @@ export default defineComponent({
 							</UiButton>
 						</div>
 					</header>
+					<ArchiveImport state={library.importer} />
 					<nav class="article-list-modes" aria-label="模板列表范围">
 						<UiButton
 							data-action="view-active"
@@ -135,6 +141,14 @@ export default defineComponent({
 					)}
 					{library.message.value && (
 						<UiNotice tone="success" message={library.message.value} />
+					)}
+					{library.exportFallback.value && (
+						<UiButton
+							disabled={!!library.exporting.value}
+							onClick={library.backupSavedBody}
+						>
+							仅下载正文 HTML（不含图片文件）
+						</UiButton>
 					)}
 					{library.articleTarget.value && (
 						<DocumentNameDialog
@@ -365,6 +379,23 @@ export default defineComponent({
 																</UiButton>
 															) : (
 																<>
+																	<UiButton
+																		data-action="export-package"
+																		disabled={
+																			library.locked.value
+																		}
+																		loading={
+																			library.exporting
+																				.value === item.id
+																		}
+																		onClick={() => {
+																			return library.exportTemplate(
+																				item,
+																			);
+																		}}
+																	>
+																		导出文档包
+																	</UiButton>
 																	<UiButton
 																		data-action="create-article"
 																		variant="primary"

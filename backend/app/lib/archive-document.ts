@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { articleInputSchema, articleDocumentSchema } from './article-document';
+import { templateDocumentSchema } from './template-document';
 import { archiveFormatVersion, archiveMaxBytes } from './archive-policy';
 
 export const archiveInputSchema = articleInputSchema.extend({
@@ -8,6 +9,11 @@ export const archiveInputSchema = articleInputSchema.extend({
 export const archiveDocumentSchema = articleDocumentSchema.extend({
 	type: archiveInputSchema.shape.type,
 });
+export const importedDocumentSchema = z.discriminatedUnion('type', [
+	articleDocumentSchema,
+	templateDocumentSchema,
+]);
+export type ImportedDocument = z.infer<typeof importedDocumentSchema>;
 export type ArchiveInput = z.infer<typeof archiveInputSchema>;
 export type ArchiveDocument = z.infer<typeof archiveDocumentSchema>;
 export const archiveManifestSchema = z

@@ -99,7 +99,7 @@ export function buildArchive(document: ArchiveDocument, images: ArchiveImage[]) 
 		add(
 			'README.txt',
 			'instructions',
-			`微信文章编辑器文档包 v1\n\n解压后打开 preview.html 查看正文，${document.type}.json 保存可编辑内容和元信息。\n本地图片：${images.length} 个，已完整包含上传后的原字节，不再次压缩。\n外链图片：${externalImages.size} 个，仅保留 URL，显示依赖原站访问能力，未包含图片字节。\n包内 images/ 是相对路径，styles.css 提供 v1 正文样式。manifest.json 记录类型、版本、文件大小和 SHA-256。\n交换文档使用独立 ID、revision 1 和 deletedAt null，不含服务器工作副本或本机恢复信息。\n后续导入必须创建新文档及资源 ID，不得覆盖来源文章或服务器草稿。\n`,
+			`微信文章编辑器文档包 v1\n\n解压后打开 preview.html 查看正文，${document.type}.json 保存可编辑内容和元信息。\n本地图片：${images.length} 个，已完整包含上传后的原字节，不再次压缩。\n外链图片：${externalImages.size} 个，仅保留 URL，显示依赖原站访问能力，未包含图片字节。\n包内 images/ 是相对路径，styles.css 提供 v1 正文样式。manifest.json 记录类型、版本、文件大小和 SHA-256。\n交换文档使用独立 ID、revision 1 和 deletedAt null，不含服务器工作副本或本机恢复信息。\n后续导入必须创建新文档及资源 ID，不得覆盖来源文章、模板或服务器草稿。\n`,
 		);
 		for (const image of images) {
 			add(image.resource.path, 'image', image.bytes);

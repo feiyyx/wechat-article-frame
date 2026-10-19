@@ -1,11 +1,11 @@
-import type { ArticleDocument } from '../../../backend/app/lib/article-document';
+import type { ImportedDocument } from '../../../backend/app/lib/archive-document';
 import { archiveMaxBytes } from '../../../backend/app/lib/archive-policy';
 import { csrfToken, readResponse, DocumentRequestError } from './document';
 
-export async function importArticlePackage(
+export async function importDocumentPackage(
 	file: File,
 	externalSignal?: AbortSignal,
-): Promise<ArticleDocument> {
+): Promise<ImportedDocument> {
 	if (!file.size || file.size > archiveMaxBytes) {
 		throw new DocumentRequestError(
 			'ARCHIVE_TOO_LARGE',
@@ -26,7 +26,8 @@ export async function importArticlePackage(
 		if (controller.signal.aborted) {
 			throw new Error('aborted');
 		}
-		const { articleDocumentSchema } = await import('../../../backend/app/lib/article-document');
+		const { importedDocumentSchema } =
+			await import('../../../backend/app/lib/archive-document');
 		const token = await csrfToken(controller.signal);
 		const response = await fetch('/api/archives/import', {
 			method: 'POST',
@@ -39,7 +40,7 @@ export async function importArticlePackage(
 			},
 			body: file,
 		});
-		const parsed = articleDocumentSchema.safeParse(await readResponse(response));
+		const parsed = importedDocumentSchema.safeParse(await readResponse(response));
 		if (
 			!parsed.success ||
 			parsed.data.revision !== 1 ||
@@ -48,7 +49,7 @@ export async function importArticlePackage(
 		) {
 			throw new DocumentRequestError(
 				'IMPORT_UNCONFIRMED',
-				'导入结果尚未确认，请刷新文章列表核对；再次导入会创建另一个副本。当前编辑内容仍保留。',
+				'导入结果尚未确认，请刷新文章或模板列表核对；再次导入会创建另一个副本。当前编辑内容仍保留。',
 			);
 		}
 		return parsed.data;
@@ -59,8 +60,8 @@ export async function importArticlePackage(
 		throw new DocumentRequestError(
 			'IMPORT_UNCONFIRMED',
 			controller.signal.aborted
-				? '导入请求已取消或超时，请刷新文章列表核对结果；再次导入会创建另一个副本。当前编辑内容仍保留。'
-				: '连接中断，导入结果尚未确认，请检查服务并刷新文章列表核对后再重试。当前编辑内容仍保留。',
+				? '导入请求已取消或超时，请刷新文章或模板列表核对结果；再次导入会创建另一个副本。当前编辑内容仍保留。'
+				: '连接中断，导入结果尚未确认，请检查服务并刷新文章或模板列表核对后再重试。当前编辑内容仍保留。',
 		);
 	} finally {
 		clearTimeout(timer);

@@ -21,6 +21,15 @@ export default class ArchiveController extends Controller {
 		const input = validateDocument(archiveInputSchema, this.ctx.request.body, '导出文档');
 		this.respond(await this.ctx.business.archive.current(input));
 	}
+	async savedTemplate() {
+		const id = validateDocument(articleIdSchema, this.ctx.params.id, '模板');
+		this.respond(
+			await this.ctx.business.archive.savedTemplate(
+				id,
+				documentDeletedQuery(this.ctx, '模板'),
+			),
+		);
+	}
 	async saved() {
 		const id = validateDocument(articleIdSchema, this.ctx.params.id);
 		this.respond(await this.ctx.business.archive.saved(id, documentDeletedQuery(this.ctx)));

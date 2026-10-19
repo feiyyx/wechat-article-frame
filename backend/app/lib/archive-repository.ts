@@ -3,11 +3,13 @@ import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { ArticleRepository } from './article-repository';
+import { TemplateRepository } from './template-repository';
 import {
-	articleDocumentSchema,
-	articleMaxFileBytes,
-	type ArticleDocument,
-} from './article-document';
+	importedDocumentSchema,
+	type ArchiveDocument,
+	type ImportedDocument,
+} from './archive-document';
+import { articleMaxFileBytes } from './article-document';
 import { ImageRepository } from './image-repository';
 import type { ImageResource } from './image-resource';
 import type { UnpackedArchive } from './archive-unpack';
@@ -48,10 +50,10 @@ export class ArchiveRepository {
 			);
 		}
 	}
-	private async root() {
+	private async root(namespace: string) {
 		await this.io.mkdir(this.directory, { recursive: true });
 		await this.checkedDirectory(this.directory);
-		for (const folder of ['images', 'articles', '.staging']) {
+		for (const folder of ['images', namespace, '.staging']) {
 			await this.checkedDirectory(join(this.directory, folder), true);
 		}
 	}
@@ -70,9 +72,9 @@ export class ArchiveRepository {
 	}
 	async restore(
 		unpacked: UnpackedArchive,
-		normalize: (resources: ImageResource[]) => ArticleDocument,
-	): Promise<ArticleDocument> {
-		await this.root();
+		normalize: (resources: ImageResource[]) => ArchiveDocument,
+	): Promise<ImportedDocument> {
+		await this.root(unpacked.document.type === 'template' ? 'templates' : 'articles');
 		const stage = join(this.directory, '.staging', `import-${randomUUID()}`);
 		await this.io.mkdir(stage);
 		const published: string[] = [];
@@ -120,18 +122,18 @@ export class ArchiveRepository {
 				await this.write(metadata, JSON.stringify(resource, null, '\t') + '\n');
 				prepared.push({ resource, image, metadata });
 			}
-			const parsed = articleDocumentSchema.safeParse(
+			const parsed = importedDocumentSchema.safeParse(
 				normalize(
 					prepared.map((image) => {
 						return image.resource;
 					}),
 				),
 			);
-			if (!parsed.success) {
+			if (!parsed.success || parsed.data.type !== unpacked.document.type) {
 				throw new ApiError(
 					422,
 					'INVALID_ARCHIVE_DOCUMENT',
-					'清理后的正文或元信息不符合文章格式，请缩小正文并重新导出。',
+					'清理后的正文、元信息或类型不符合原文档格式，请缩小正文并重新导出。',
 				);
 			}
 			const document = parsed.data;
@@ -139,7 +141,7 @@ export class ArchiveRepository {
 			if (Buffer.byteLength(source) > articleMaxFileBytes) {
 				throw new ApiError(413, 'DOCUMENT_TOO_LARGE', '导入正文过大，请缩小后重新导出。');
 			}
-			await this.write(join(stage, 'article.json'), source);
+			await this.write(join(stage, `${document.type}.json`), source);
 			// No image is visible until all resources and the cleaned document have been staged.
 			const ids = new Set(
 				document.resources.map((resource) => {
@@ -150,7 +152,7 @@ export class ArchiveRepository {
 				if (!ids.has(image.resource.id)) {
 					continue;
 				}
-				await this.root();
+				await this.root(unpacked.document.type === 'template' ? 'templates' : 'articles');
 				await this.checkedDirectory(stage);
 				for (const [from, destination] of [
 					[image.image, join(this.directory, image.resource.path)],
@@ -160,7 +162,10 @@ export class ArchiveRepository {
 					published.push(destination);
 				}
 			}
-			const saved = await new ArticleRepository(this.directory, this.io).create(document);
+			const saved =
+				document.type === 'template'
+					? await new TemplateRepository(this.directory, this.io).create(document)
+					: await new ArticleRepository(this.directory, this.io).create(document);
 			complete = true;
 			return saved;
 		} finally {
