@@ -28,7 +28,9 @@
 		"test": "npm run test:frontend && npm run test:backend",
 		"test:frontend": "npm run test --workspace frontend --",
 		"test:backend": "npm run test --workspace backend --",
-		"check": "npm run check:env && npm run format:check && npm run lint && npm run typecheck && npm test"
+		"check": "npm run check:env && npm run format:check && npm run lint && npm run typecheck && npm test",
+		"start": "npm start --workspace backend",
+		"test:docker": "node scripts/check-docker.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",

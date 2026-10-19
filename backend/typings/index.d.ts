@@ -47,5 +47,6 @@ declare module 'egg' {
 	}
 	interface EggAppConfig {
 		storage: { directory: string };
+		webClient: { indexFile: string };
 	}
 }
