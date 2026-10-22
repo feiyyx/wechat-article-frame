@@ -29,3 +29,8 @@ run/
 .DS_Store
 .idea/
 *.swp
+
+EDITOR_COMPATIBILITY.md
+PROJECT_REPORT.md
+RELEASE_ACCEPTANCE.md
+PREVIEW.md
