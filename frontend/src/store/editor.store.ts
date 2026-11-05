@@ -362,7 +362,10 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				: '已保存发起请求时的草稿，之后的修改仍未保存为草稿。';
 			if (unchanged) {
 				this.titles.article = document.name;
-				this.drafts.article = document.content;
+				// Never copy document.content back into drafts.article: the persisted copy is
+				// canonicalised (style colours, temp attributes), so replacing the editor's
+				// modelValue makes TinyMCE reset the caret to the start of the body mid-edit.
+				// Both sides canonicalise before comparing, so the dirty state stays correct.
 				useImageStore().article.resources = [
 					...new Map(
 						[...useImageStore().article.resources, ...document.resources].map(
@@ -704,7 +707,8 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.baseline = canonical(articleInput(document));
 			if (unchanged) {
 				this.titles.article = document.name;
-				this.drafts.article = document.content;
+				// Same reason as acceptWorkingSave: replacing the live editor content with the
+				// canonical server copy would move the caret to the beginning of the document.
 				useImageStore().article.resources = [
 					...new Map(
 						[...useImageStore().article.resources, ...document.resources].map(
