@@ -106,3 +106,38 @@ test('accepting a saved template keeps the editor content and caret position sou
 	expect(draft.drafts.template).toBe('<p style="color: #333333;">模板末段</p>');
 	expect(draft.templateDirty()).toBe(false);
 });
+
+test('emptied new article and template bodies are not unsaved changes, while real content is', () => {
+	setActivePinia(createPinia());
+	const draft = useEditorDraftStore();
+	draft.newArticle();
+	const placeholder = draft.drafts.article;
+	expect(draft.hasUnsavedArticle()).toBe(false);
+	// TinyMCE reports an emptied body as "", while the store starts from <p></p>.
+	for (const empty of ['', '<p></p>', '<p><br></p>', '<p>&nbsp;</p>']) {
+		draft.update('article', empty);
+		expect(draft.hasUnsavedArticle()).toBe(false);
+	}
+	draft.update('article', placeholder);
+	draft.titles.article = '只填了名称';
+	expect(draft.hasUnsavedArticle()).toBe(true);
+	draft.titles.article = '';
+	draft.update('article', '<p><img src="https://example.com/a.png"></p>');
+	expect(draft.hasUnsavedArticle()).toBe(true);
+	draft.update('article', '<hr>');
+	expect(draft.hasUnsavedArticle()).toBe(true);
+
+	draft.newTemplate();
+	draft.update('template', '');
+	expect(draft.hasUnsavedEditing('template')).toBe(false);
+	draft.update('template', '<hr>');
+	expect(draft.hasUnsavedEditing('template')).toBe(true);
+});
+
+test('clearing a saved non-empty article still counts as an unsaved change', () => {
+	setActivePinia(createPinia());
+	const draft = useEditorDraftStore();
+	draft.openArticle(articleDocument('<p>已保存正文</p>', 1));
+	draft.update('article', '');
+	expect(draft.hasUnsavedArticle()).toBe(true);
+});

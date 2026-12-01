@@ -74,6 +74,13 @@ function initialBody(html: string): string {
 	return body.innerHTML;
 }
 
+// A new document is stored as <p></p> but the editor reports an emptied body as "".
+// Both mean "nothing typed", while a divider or an image is real author content.
+function emptyBody(html: string): boolean {
+	const body = new DOMParser().parseFromString(html, 'text/html').body;
+	return !body.textContent?.trim() && !body.querySelector('img,hr');
+}
+
 function canonical(input: ArticleInput): ArticleInput {
 	return {
 		...input,
@@ -266,19 +273,13 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 					input.summary ||
 					input.author ||
 					input.previewDate ||
-					(input.content !== '' &&
-						input.content !== '<p></p>' &&
+					(!emptyBody(input.content) &&
+						initialBody(input.content) !==
 						initialBody(
-							cleanArticleHtml(
-								normalizeImportedHtml(this.drafts.template, { standalone: true }),
-							).html,
-						) !==
-						initialBody(
-							cleanArticleHtml(
-								normalizeImportedHtml(initialTemplateContent, {
-									standalone: true,
-								}),
-							).html,
+							canonicalTemplate({
+								...input,
+								content: initialTemplateContent,
+							}).content,
 						)),
 				);
 			}
@@ -598,7 +599,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				input.summary ||
 				input.author ||
 				input.previewDate ||
-				(input.content !== '<p></p>' &&
+				(!emptyBody(input.content) &&
 					initialBody(input.content) !==
 					initialBody(
 						canonical({ ...input, content: initialArticleContent }).content,
