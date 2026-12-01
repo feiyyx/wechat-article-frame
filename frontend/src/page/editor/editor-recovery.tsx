@@ -27,11 +27,18 @@ export default defineComponent({
 						return <UiNotice key={index} message={issue} />;
 					})}
 					{(state.error.value ||
+						state.viewOnly.value ||
 						state.savedAt.value ||
 						state.candidates.value.length > 0) && (
 						<section class="editor-recovery" aria-label="本机恢复快照">
 							<h2>本机恢复快照</h2>
 							<p>仅保存在当前浏览器，不代表文章或草稿已保存到服务器。</p>
+							{state.viewOnly.value && (
+								<UiNotice
+									data-testid="recovery-view-only"
+									message="服务器正文暂时无法读取。下面的本机快照仍可预览、取回正文或单独下载，恢复前不会覆盖服务器文档。"
+								/>
+							)}
 							{state.savedAt.value && (
 								<p data-testid="local-snapshot-time">
 									最近本机快照：
@@ -93,6 +100,14 @@ export default defineComponent({
 												}}
 											>
 												恢复
+											</UiButton>
+											<UiButton
+												data-action="backup-recovery"
+												onClick={() => {
+													state.backupSnapshot(snapshot);
+												}}
+											>
+												下载这份正文
 											</UiButton>
 											<UiButton
 												data-action="discard-recovery"

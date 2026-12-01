@@ -141,8 +141,17 @@ export function useEditorPage() {
 					? `article:${route.query.id}`
 					: `new:${kind.value}`;
 		},
-		available: () => {
+		// The local snapshot stays readable when the detail request fails; only the
+		// server round trip is unavailable then, so the two abilities differ.
+		viewable: () => {
+			return !loading.value && !pendingLoad.value;
+		},
+		writable: () => {
 			return !loading.value && !pendingLoad.value && !loadError.value;
+		},
+		verified: () => {
+			// A successful revision check during restore proves the detail endpoint works.
+			loadError.value = '';
 		},
 	});
 	const template = useTemplatePersistence({

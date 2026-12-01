@@ -514,6 +514,64 @@ test('failed local persistence after restoration leaves the original snapshot el
 	expect(view.text()).toContain('原恢复快照仍保留');
 });
 
+test('a failed first detail read still exposes only the matching snapshot and re-checks the server on restore', async () => {
+	await writeRecovery(snapshot('article'));
+	const otherArticleId = '00000000-0000-4000-8000-000000000102';
+	await writeRecovery({
+		...snapshot('article'),
+		id: `${previousSession}:article:7`,
+		documentKey: `article:${otherArticleId}`,
+		target: { ...snapshot('article').target!, id: otherArticleId },
+	});
+	jest.mocked(readArticle).mockRejectedValueOnce(
+		new ArticleRequestError('CONNECTION_FAILED', '详情读取失败'),
+	);
+	const { view, draft } = await open(`/editor?id=${articleId}`);
+	expect(view.text()).toContain('服务器正文暂时无法读取');
+	expect(view.findAll('[data-action="restore-recovery"]')).toHaveLength(1);
+	expect(view.findAll('[data-action="backup-recovery"]')).toHaveLength(1);
+	await restore(view);
+	expect(draft.drafts.article).toBe('<p>尚未保存的新输入</p>');
+	expect(draft.article.conflicted).toBe(false);
+	// The revision check reached the server, so ordinary saving is available again.
+	expect(view.get('[data-action="save"]').attributes('disabled')).toBeUndefined();
+});
+
+test('a failed first draft read still restores the matching snapshot before writing anything', async () => {
+	await writeRecovery(snapshot('article-draft'));
+	jest.mocked(readDraft).mockRejectedValueOnce(
+		new ArticleRequestError('CONNECTION_FAILED', '草稿读取失败'),
+	);
+	const { view, draft } = await open(`/editor?draftId=${draftId}`);
+	expect(view.text()).toContain('服务器正文暂时无法读取');
+	expect(view.findAll('[data-action="restore-recovery"]')).toHaveLength(1);
+	await restore(view);
+	expect(draft.drafts.article).toBe('<p>尚未保存的新输入</p>');
+	expect(jest.mocked(saveDraft)).not.toHaveBeenCalled();
+});
+
+test('a failed first template read still offers the matching template snapshot', async () => {
+	const templateId = '00000000-0000-4000-8000-000000000301';
+	const base = snapshot(null, 'template');
+	await writeRecovery({
+		...base,
+		documentKey: `template:${templateId}`,
+		target: {
+			type: 'template',
+			id: templateId,
+			revision: 1,
+			createdAt: date,
+			updatedAt: date,
+			sourceArticleId: null,
+			sourceArticleRevision: null,
+		},
+		baseline: base.editable,
+	});
+	const { view } = await open(`/editor?kind=template&id=${templateId}`);
+	expect(view.text()).toContain('服务器正文暂时无法读取');
+	expect(view.findAll('[data-action="restore-recovery"]')).toHaveLength(1);
+});
+
 test('a late document read cannot overwrite input received while the editor is becoming read-only', async () => {
 	let finish: ((document: ArticleRead) => void) | undefined;
 	jest.mocked(readArticle).mockImplementationOnce(() => {

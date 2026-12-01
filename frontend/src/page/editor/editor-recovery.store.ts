@@ -27,7 +27,9 @@ const sessionId = crypto.randomUUID();
 export function useEditorRecovery(options: {
 	kind: () => 'article' | 'template';
 	context: () => string;
-	available: () => boolean;
+	viewable: () => boolean;
+	writable: () => boolean;
+	verified?: () => void;
 }) {
 	const draft = useEditorDraftStore();
 	const ready = ref(false);
@@ -196,7 +198,7 @@ export function useEditorRecovery(options: {
 	}
 	watch(
 		() => {
-			return [options.context(), options.available()];
+			return [options.context(), options.viewable()];
 		},
 		async () => {
 			const current = ++epoch;
@@ -204,7 +206,9 @@ export function useEditorRecovery(options: {
 			candidates.value = [];
 			selected.value = null;
 			clearTimers();
-			if (!options.available()) {
+			// A failed detail request leaves the local candidates readable: the snapshot
+			// is the only remaining copy of the text, so it must stay reachable.
+			if (!options.viewable()) {
 				return;
 			}
 			try {
@@ -246,7 +250,7 @@ export function useEditorRecovery(options: {
 	);
 	watch(
 		() => {
-			return options.available() && ready.value ? fingerprint() : '';
+			return options.writable() && ready.value ? fingerprint() : '';
 		},
 		(value, previous) => {
 			if (!value || value === previous || disposed) {
@@ -295,6 +299,7 @@ export function useEditorRecovery(options: {
 		let working: DraftDocument | undefined;
 		let template: TemplateDocument | undefined;
 		let protection = '';
+		let verified = false;
 		try {
 			if (draft.hasUnsavedEditing(options.kind()) && !(await flush())) {
 				throw new Error(
@@ -305,11 +310,13 @@ export function useEditorRecovery(options: {
 				try {
 					if (snapshot.target.type === 'template') {
 						template = await readTemplate(snapshot.target.id);
+						verified = true;
 						if (template.revision !== snapshot.target.revision) {
 							protection = '服务器模板已有新修订。';
 						}
 					} else if (snapshot.target.type === 'article-draft') {
 						working = await readDraft(snapshot.target.id);
+						verified = true;
 						if (working.revision !== snapshot.target.revision) {
 							protection = '服务器草稿已有新修订。';
 						}
@@ -321,6 +328,7 @@ export function useEditorRecovery(options: {
 						}
 					} else {
 						article = await readArticle(snapshot.target.id);
+						verified = true;
 						if (article.revision !== snapshot.target.revision) {
 							protection = '服务器文章已有新修订。';
 						}
@@ -419,6 +427,11 @@ export function useEditorRecovery(options: {
 			);
 			draft.titles[snapshot.kind] = snapshot.editable.name;
 			draft.update(snapshot.kind, cleanArticleHtml(restored.html).html);
+			if (verified) {
+				// The revision check above reached the server, so the page may stop
+				// treating the document as unreadable and resume ordinary saves.
+				options.verified?.();
+			}
 			message.value =
 				'已恢复本机快照，尚未保存到服务器。' +
 				(restored.missing ? ' 部分图片字节无法恢复，请重新选择本地文件。' : '') +
@@ -449,11 +462,27 @@ export function useEditorRecovery(options: {
 			error.value = '正文备份下载失败，请重试或使用手动复制正文。';
 		}
 	}
+	// A snapshot is a full copy of the text, so it can be saved before it is restored
+	// into the editor — that only needs the local record, never the server.
+	function backupSnapshot(snapshot: RecoverySnapshot) {
+		try {
+			downloadBodyBackup(
+				snapshot.editable.name || draft.titles[options.kind()],
+				snapshot.editable.content,
+			);
+			message.value = '已发起这份本机快照的正文 HTML 下载；不包含本地图片文件。';
+		} catch {
+			error.value = '这份本机快照的正文备份下载失败，请重试恢复或手动复制正文。';
+		}
+	}
+	const viewOnly = computed(() => {
+		return options.viewable() && !options.writable();
+	});
 	const blocking = computed(() => {
 		return !ready.value || !!pending.value || busy.value || candidates.value.length > 0;
 	});
 	onBeforeUnmount(() => {
-		if (ready.value && options.available()) {
+		if (ready.value && options.writable()) {
 			void flush();
 		}
 		disposed = true;
@@ -463,6 +492,7 @@ export function useEditorRecovery(options: {
 	});
 	return {
 		ready,
+		viewOnly,
 		blocking,
 		candidates,
 		selected,
@@ -476,5 +506,6 @@ export function useEditorRecovery(options: {
 		discard,
 		restore,
 		backup,
+		backupSnapshot,
 	};
 }
