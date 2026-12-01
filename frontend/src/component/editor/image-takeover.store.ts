@@ -13,6 +13,7 @@ import {
 import { imageIdFromUrl, imageLimits, imageUrl } from '../../../../backend/app/lib/image-policy';
 import { dataImageBlob, readImageSource } from './image-source';
 import { trackImageImport, resolveImageImport } from './image-imports';
+import { randomId } from '../../lib/random-id';
 
 export interface ImageImport {
 	id: string;
@@ -90,7 +91,7 @@ export function useImageTakeover(
 			return;
 		}
 		imports.value.push({
-			id: crypto.randomUUID(),
+			id: randomId(),
 			source,
 			original: remote.get(source) ?? source,
 			lossless: lossless(),
@@ -253,7 +254,7 @@ export function useImageTakeover(
 					original +
 					(original.includes('#') ? '&' : '#') +
 					'wf-image-import=' +
-					crypto.randomUUID();
+					randomId();
 				tagged.set(original, source);
 				remote.set(source, original);
 			}

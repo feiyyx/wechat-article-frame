@@ -20,9 +20,7 @@ import { cleanArticleHtml } from '../../component/editor/sanitize-html';
 import { downloadBodyBackup } from '../../component/editor/editor-backup';
 import type { ArticleDocument } from '../../../../backend/app/lib/article-document';
 import type { DraftDocument, DraftInput } from '../../../../backend/app/lib/draft-document';
-
-// A fresh runtime gets a new writer ID, including duplicated/reopened tabs.
-const sessionId = crypto.randomUUID();
+import { randomId } from '../../lib/random-id';
 
 export function useEditorRecovery(options: {
 	kind: () => 'article' | 'template';
@@ -31,6 +29,10 @@ export function useEditorRecovery(options: {
 	writable: () => boolean;
 	verified?: () => void;
 }) {
+	// A fresh runtime gets a new writer ID, including duplicated/reopened tabs.
+	// Created here rather than at module scope: the router imports this module even
+	// when the browser cannot run the editor, and that must not fail.
+	const sessionId = randomId();
 	const draft = useEditorDraftStore();
 	const ready = ref(false);
 	const candidates = ref<RecoverySnapshot[]>([]);

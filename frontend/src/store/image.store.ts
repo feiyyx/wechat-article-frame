@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { cleanArticleUrl } from '../../../backend/app/lib/article-html';
 import { normalizeImageImports } from '../component/editor/image-imports';
+import { randomId } from '../lib/random-id';
 import {
 	imageIdFromUrl,
 	imageUrl,
@@ -111,7 +112,7 @@ export const useImageStore = defineStore('editor-images', {
 			source?: string,
 		): ImageTask {
 			const task: ImageTask = {
-				id: crypto.randomUUID(),
+				id: randomId(),
 				src: source ?? URL.createObjectURL(blob),
 				name,
 				blob: markRaw(blob),
