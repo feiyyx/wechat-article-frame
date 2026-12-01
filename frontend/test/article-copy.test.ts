@@ -10,6 +10,7 @@ import { defineComponent, h, ref } from 'vue';
 import ArticleCopy from '../src/component/editor/article-copy';
 import { useArticleCopy } from '../src/component/editor/article-copy.store';
 import { copyEventBody } from '../src/component/editor/copy-clipboard';
+import { prepareArticleClipboard } from '../src/component/editor/article-output';
 
 const originals = {
 	secure: Object.getOwnPropertyDescriptor(window, 'isSecureContext'),
@@ -159,7 +160,9 @@ test('manual selection uses the converted snapshot, and the panel remains stable
 	expect(data.get('text/plain')).toBe('之前[图片]之后');
 	expect(data.get('text/html')).not.toMatch(/<img|private-image/);
 	expect(view.get('.article-copy-body').element).toBe(manual);
-	expect(view.text()).toContain('已手动复制选中的正文');
+	// Selecting the whole panel writes the prepared body once, without a second shell.
+	expect(data.get('text/html')?.match(/data-wf-clipboard/g)).toHaveLength(1);
+	expect(view.text()).toContain('已复制准备好的正文');
 });
 
 test('manual copy is available without permission requests and excludes image resources', async () => {
@@ -202,7 +205,7 @@ test('unwritable native clipboard always cancels the original image copy and off
 	});
 	const result = copyEventBody(
 		{ preventDefault, clipboardData: { clearData } } as unknown as ClipboardEvent,
-		source.value,
+		prepareArticleClipboard(source.value),
 	);
 	expect(preventDefault).toHaveBeenCalled();
 	expect(result.error).toContain('浏览器未允许');

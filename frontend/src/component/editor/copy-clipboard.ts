@@ -1,7 +1,7 @@
 import type { Editor } from 'tinymce';
 import {
 	prepareArticleClipboard,
-	selectedArticleHtml,
+	readArticleSelection,
 	type ArticleClipboardBody,
 } from './article-output';
 
@@ -30,10 +30,9 @@ export async function writeArticleClipboard(body: ArticleClipboardBody): Promise
 	]);
 }
 
-export function copyEventBody(event: ClipboardEvent, html: string): CopyResult {
+export function copyEventBody(event: ClipboardEvent, body: ArticleClipboardBody): CopyResult {
 	// Cancel first: even if the browser refuses writes, it must not copy original images.
 	event.preventDefault();
-	const body = prepareArticleClipboard(html);
 	try {
 		if (!event.clipboardData) {
 			throw new Error('missing-clipboard');
@@ -57,12 +56,18 @@ export function registerEditorCopy(editor: Editor, report: (result: CopyResult) 
 		'copy',
 		(event) => {
 			const root = editor.getBody();
-			const html = root.querySelector('td[data-mce-selected],th[data-mce-selected]')
-				? editor.selection.getContent({ contextual: true })
-				: selectedArticleHtml(root, editor.getDoc().getSelection()) ||
-					editor.selection.getContent({ contextual: true });
+			const cell = root.querySelector('td[data-mce-selected],th[data-mce-selected]');
+			const selection = cell
+				? null
+				: readArticleSelection(root, editor.getDoc().getSelection());
+			const html = selection?.html || editor.selection.getContent({ contextual: true });
 			if (html) {
-				report(copyEventBody(event, html));
+				report(
+					copyEventBody(
+						event,
+						prepareArticleClipboard(html, selection?.inline ? 'inline' : 'document'),
+					),
+				);
 			}
 		},
 		true,

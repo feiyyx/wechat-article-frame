@@ -7,7 +7,7 @@ import {
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { sanitizePreviewHtml } from './preview-document';
 import { useArticleCopy } from '../editor/article-copy.store';
-import { selectedArticleHtml } from '../editor/article-output';
+import { prepareArticleClipboard, readArticleSelection } from '../editor/article-output';
 import { copyEventBody } from '../editor/copy-clipboard';
 import { observePreviewImages } from './preview-images';
 
@@ -79,9 +79,17 @@ export function usePhonePreview(props: PreviewContent) {
 		function copySelection(event: ClipboardEvent) {
 			const body = doc!.querySelector<HTMLElement>('.article-body');
 			if (body) {
-				const html = selectedArticleHtml(body, doc!.getSelection());
-				if (html) {
-					copy.receive(copyEventBody(event, html));
+				const selection = readArticleSelection(body, doc!.getSelection());
+				if (selection) {
+					copy.receive(
+						copyEventBody(
+							event,
+							prepareArticleClipboard(
+								selection.html,
+								selection.inline ? 'inline' : 'document',
+							),
+						),
+					);
 				}
 			}
 		}

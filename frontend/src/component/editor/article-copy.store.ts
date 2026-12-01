@@ -6,7 +6,8 @@ import {
 } from 'vue';
 import {
 	prepareArticleClipboard,
-	selectedArticleHtml,
+	readArticleSelection,
+	selectionCovers,
 	type ArticleClipboardBody,
 } from './article-output';
 import { copyEventBody, writeArticleClipboard, type CopyResult } from './copy-clipboard';
@@ -63,14 +64,28 @@ export function useArticleCopy(currentHtml: () => string) {
 	}
 	function manualCopy(event: ClipboardEvent) {
 		const root = manualRoot.value;
-		if (root) {
-			const html = selectedArticleHtml(root, root.ownerDocument.getSelection());
-			if (html) {
-				// Keep the manual panel mounted so that copying cannot disturb its selection.
-				const result = copyEventBody(event, html);
-				failed.value = !!result.error;
-				message.value = result.error ?? '已手动复制选中的正文。';
-			}
+		const prepared = manual.value;
+		if (!root || !prepared) {
+			return;
+		}
+		const selection = root.ownerDocument.getSelection();
+		// The panel already shows the typeset copy. Selecting all of it must write that
+		// copy unchanged instead of wrapping the prepared body a second time.
+		if (!selection || selection.isCollapsed || selectionCovers(root, selection)) {
+			const result = copyEventBody(event, prepared);
+			failed.value = !!result.error;
+			message.value = result.error ?? '已复制准备好的正文。';
+			return;
+		}
+		const partial = readArticleSelection(root, selection);
+		if (partial) {
+			// Keep the manual panel mounted so that copying cannot disturb its selection.
+			const result = copyEventBody(
+				event,
+				prepareArticleClipboard(partial.html, partial.inline ? 'inline' : 'fragment'),
+			);
+			failed.value = !!result.error;
+			message.value = result.error ?? '已手动复制选中的正文。';
 		}
 	}
 	function openManual() {

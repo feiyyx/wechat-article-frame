@@ -1,7 +1,9 @@
 import { expect, test } from '@jest/globals';
 import {
+	clipboardShellAttribute,
 	prepareArticleClipboard,
-	selectedArticleHtml,
+	readArticleSelection,
+	unwrapOwnClipboard,
 } from '../src/component/editor/article-output';
 import { articleContentStyle } from '../src/component/editor/content-style';
 import { articleStyleVersion } from '../../backend/app/lib/article-style';
@@ -116,7 +118,7 @@ test('preformatted text keeps indentation and intentional empty lines, and table
 	expect(body.querySelector('sup')?.style.fontSize).toBe('75%');
 });
 
-test('partial preview selection keeps enclosing styles and only copies the selected characters', () => {
+test('a partial preview selection stays inline so it cannot split the target sentence', () => {
 	const root = document.createElement('div');
 	root.innerHTML =
 		'<h2 style="text-align:center"><span style="color:red">甲乙丙丁</span></h2><p>未选正文</p>';
@@ -129,15 +131,70 @@ test('partial preview selection keeps enclosing styles and only copies the selec
 		const selection = document.getSelection()!;
 		selection.removeAllRanges();
 		selection.addRange(range);
-		const result = prepareArticleClipboard(selectedArticleHtml(root, selection));
+		const selected = readArticleSelection(root, selection)!;
+		expect(selected.inline).toBe(true);
+		const result = prepareArticleClipboard(selected.html, 'inline');
 		expect(result.text).toBe('乙丙');
-		expect(parse(result.html).querySelector('span')?.style.color).toBe('red');
-		expect(parse(result.html).querySelector('h2')?.style.textAlign).toBe('center');
+		const wrapper = parse(result.html).querySelector('span')!;
+		expect(wrapper.getAttribute('data-wf-selection')).toBe('inline');
+		expect(wrapper.querySelector('span')?.style.color).toBe('red');
+		// The heading belongs to the target paragraph, not to the copied sentence.
+		expect(parse(result.html).querySelector('h2')).toBeNull();
 		expect(result.html).not.toContain('未选正文');
+		expect(result.html.startsWith('<span data-wf-clipboard')).toBe(true);
 	} finally {
 		root.remove();
 		document.getSelection()?.removeAllRanges();
 	}
+});
+
+test('selecting a whole block keeps its container so structure survives the copy', () => {
+	const root = document.createElement('div');
+	root.innerHTML = '<p style="color:red">整段正文</p><p>未选正文</p>';
+	document.body.append(root);
+	try {
+		const range = document.createRange();
+		range.selectNodeContents(root.querySelector('p')!);
+		const selection = document.getSelection()!;
+		selection.removeAllRanges();
+		selection.addRange(range);
+		const selected = readArticleSelection(root, selection)!;
+		expect(selected.inline).toBe(false);
+		const result = prepareArticleClipboard(selected.html, 'document');
+		expect(result.text).toBe('整段正文');
+		expect(parse(result.html).querySelector('p')?.style.color).toBe('red');
+		expect(parse(result.html).querySelector('section')).not.toBeNull();
+	} finally {
+		root.remove();
+		document.getSelection()?.removeAllRanges();
+	}
+});
+
+test('the clipboard container is versioned and only this application removes its own layer', () => {
+	const body = parse(prepareArticleClipboard('<p>甲<strong>乙</strong>丙</p>').html);
+	const root = body.querySelector('section')!;
+	expect(root.getAttribute(clipboardShellAttribute)).toBe('1');
+	expect(root.getAttribute('data-wf-selection')).toBe('block');
+	expect(
+		unwrapOwnClipboard(
+			`<section data-wf-clipboard="1" data-wf-selection="block"><p>甲<strong>乙</strong>丙</p></section>`,
+		),
+	).toBe('<p>甲<strong>乙</strong>丙</p>');
+	// An author container without the marker is content and must survive the paste.
+	const authored = '<section style="padding:12px"><p>作者容器</p></section>';
+	expect(unwrapOwnClipboard(authored)).toBe(authored);
+	// Old copies already pasted into a document keep their single author container.
+	expect(
+		unwrapOwnClipboard(
+			'<section data-wf-clipboard="1"><section style="padding:12px"><p>作者容器</p></section></section>',
+		),
+	).toBe('<section style="padding:12px"><p>作者容器</p></section>');
+	expect(
+		unwrapOwnClipboard(
+			'<section data-wf-clipboard="1"><section data-wf-clipboard="1"><p>嵌套</p></section></section>',
+		),
+	).toBe('<p>嵌套</p>');
+	expect(unwrapOwnClipboard('<p>普通正文</p>')).toBe('<p>普通正文</p>');
 });
 
 test('preview selection crossing phone metadata is clipped to the body and preserves images as placeholders', () => {
@@ -152,11 +209,13 @@ test('preview selection crossing phone metadata is clipped to the body and prese
 		selection.removeAllRanges();
 		selection.addRange(range);
 		const body = phone.querySelector<HTMLElement>('.article-body')!;
-		const result = prepareArticleClipboard(selectedArticleHtml(body, selection));
+		const selected = readArticleSelection(body, selection)!;
+		expect(selected.inline).toBe(false);
+		const result = prepareArticleClipboard(selected.html, 'document');
 		expect(result.text).toBe('正文[图片]');
 		expect(result.html).not.toMatch(/预览标题|手机页脚|article-body|private-image/);
 		selection.collapse(phone.querySelector('h1')!.firstChild, 1);
-		expect(selectedArticleHtml(body, selection)).toBe('');
+		expect(readArticleSelection(body, selection)).toBeNull();
 	} finally {
 		phone.remove();
 		document.getSelection()?.removeAllRanges();

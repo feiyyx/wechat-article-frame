@@ -6,6 +6,7 @@ import { cleanArticleHtml } from './sanitize-html';
 import { inspectClipboard, type ClipboardInfo } from './clipboard';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
 import { registerEditorCopy, type CopyResult } from './copy-clipboard';
+import { unwrapOwnClipboard } from './article-output';
 
 export type PasteReport = { source?: ClipboardInfo['source']; notices: HtmlNotice[] };
 export interface ImageEditorHooks extends Partial<RawEditorOptions> {
@@ -74,8 +75,11 @@ export function createEditorOptions(
 		// Keep inline formatting from browser HTML; TinyMCE's XSS filter remains enabled.
 		paste_webkit_styles: 'all',
 		paste_preprocess: (editor, event) => {
+			// Strip this application's own clipboard container before the usual cleanup:
+			// the cleanup drops the marker attribute and would keep the layer as content.
+			const source = unwrapOwnClipboard(event.content);
 			const cleaned = cleanArticleHtml(
-				normalizePastedHtml(images?.preparePaste?.(event.content) ?? event.content, {
+				normalizePastedHtml(images?.preparePaste?.(source) ?? source, {
 					preserveBackground: preservePasteBackground(),
 					internal: event.internal,
 					recognizeWechatTitle: recognizeWechatTitle(),
@@ -138,8 +142,9 @@ export function createEditorOptions(
 					return;
 				}
 				if (event.format !== 'text') {
+					const source = unwrapOwnClipboard(event.content);
 					const cleaned = cleanArticleHtml(
-						normalizeImportedHtml(event.content, {
+						normalizeImportedHtml(source, {
 							standalone: !event.selection,
 						}),
 					);

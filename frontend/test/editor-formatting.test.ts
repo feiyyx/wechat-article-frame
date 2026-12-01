@@ -314,6 +314,103 @@ test('custom decimal spacing restores the original selection after dialog focus 
 	expect(paragraphs[2]!.style.marginBottom).toBe('');
 });
 
+function selectAll() {
+	const range = editor.dom.createRng();
+	range.selectNodeContents(editor.getBody());
+	editor.selection.setRng(range);
+}
+
+function copyHtml(): string {
+	const data = new Map<string, string>();
+	editor.dispatch('copy', {
+		clipboardData: {
+			clearData: () => {
+				data.clear();
+			},
+			setData: (type: string, value: string) => {
+				data.set(type, value);
+			},
+		},
+	} as ClipboardEvent);
+	return data.get('text/html') ?? '';
+}
+
+function pasteHtml(html: string) {
+	editor.execCommand('mceInsertClipboardContent', false, { html });
+}
+
+test('repeated in-editor copy and paste does not stack one more section per round', () => {
+	editor.setContent('<p>甲<strong>乙</strong>丙</p>');
+	for (let round = 0; round < 5; round++) {
+		selectAll();
+		const html = copyHtml();
+		expect(html).toContain('data-wf-clipboard="1"');
+		editor.setContent('<p></p>');
+		editor.selection.setCursorLocation(editor.getBody().querySelector('p')!, 0);
+		pasteHtml(html);
+		expect(editor.getBody().querySelectorAll('section')).toHaveLength(0);
+	}
+	expect(editor.getBody().querySelectorAll('p')).toHaveLength(1);
+	expect(editor.getBody().textContent).toBe('甲乙丙');
+	expect(editor.getBody().querySelector('strong')?.textContent).toBe('乙');
+	expect(editor.getContent()).not.toContain('data-wf-clipboard');
+});
+
+test('an author container survives repeated copies without gaining layers', () => {
+	editor.setContent(
+		'<section style="padding:12px;background-color:#fff0c2"><p>作者容器</p></section>',
+	);
+	for (let round = 0; round < 3; round++) {
+		selectAll();
+		const html = copyHtml();
+		editor.setContent('<p></p>');
+		editor.selection.setCursorLocation(editor.getBody().querySelector('p')!, 0);
+		pasteHtml(html);
+		const sections = editor.getBody().querySelectorAll('section');
+		expect(sections).toHaveLength(1);
+		expect(sections[0]!.getAttribute('style')).toContain('padding: 12px');
+		expect(editor.getContent()).not.toContain('data-wf-clipboard');
+	}
+});
+
+test('copying one bold character pastes it back inside the same paragraph', () => {
+	editor.setContent('<p>甲<strong>乙</strong>丙</p>');
+	const bold = editor.getBody().querySelector('strong')!.firstChild!;
+	const range = editor.dom.createRng();
+	range.setStart(bold, 0);
+	range.setEnd(bold, 1);
+	editor.selection.setRng(range);
+	const html = copyHtml();
+	expect(html).toContain('data-wf-selection="inline"');
+	expect(html).not.toContain('<p>');
+	editor.setContent('<p>前后</p>');
+	const text = editor.getBody().querySelector('p')!.firstChild!;
+	editor.selection.setCursorLocation(text, 1);
+	pasteHtml(html);
+	const paragraphs = editor.getBody().querySelectorAll('p');
+	expect(paragraphs).toHaveLength(1);
+	expect(paragraphs[0]!.textContent).toBe('前乙后');
+	expect(paragraphs[0]!.querySelector('strong')?.textContent).toBe('乙');
+	expect(editor.getContent()).not.toContain('data-wf-clipboard');
+});
+
+test('copying a whole paragraph keeps its block, list and table structure', () => {
+	editor.setContent(
+		'<ul><li>第一项</li><li>第二项</li></ul><table><tr><td>左</td><td>右</td></tr></table>',
+	);
+	selectAll();
+	const html = copyHtml();
+	const copied = new DOMParser().parseFromString(html, 'text/html');
+	expect(copied.querySelectorAll('li')).toHaveLength(2);
+	expect(copied.querySelectorAll('td')).toHaveLength(2);
+	editor.setContent('<p></p>');
+	editor.selection.setCursorLocation(editor.getBody().querySelector('p')!, 0);
+	pasteHtml(html);
+	expect(editor.getBody().querySelectorAll('li')).toHaveLength(2);
+	expect(editor.getBody().querySelectorAll('td')).toHaveLength(2);
+	expect(editor.getContent()).not.toContain('data-wf-clipboard');
+});
+
 test('copy output re-pastes as internal HTML, keeping intentional backgrounds without persisting clipboard markers', () => {
 	editor.setContent(
 		'<p style="text-align:center"><span style="background-color:#fff0c2;color:red">内部复制</span><img src="https://example.com/image.png"></p>',
@@ -340,6 +437,6 @@ test('copy output re-pastes as internal HTML, keeping intentional backgrounds wi
 	);
 	expect(editor.getBody().querySelector('p')?.style.textAlign).toBe('center');
 	expect(editor.getContent()).toContain('[图片]');
-	expect(editor.getContent()).not.toMatch(/x-tinymce|<img/);
+	expect(editor.getContent()).not.toMatch(/x-tinymce|<img|data-wf-clipboard/);
 	expect([...data.keys()]).toEqual(['text/html', 'text/plain']);
 });
