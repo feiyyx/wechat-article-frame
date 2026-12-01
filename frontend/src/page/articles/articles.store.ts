@@ -70,22 +70,33 @@ export function useArticlesPage() {
 			importer.busy.value
 		);
 	});
-	const importer = useArchiveImport(async (document) => {
-		if (disposed) {
-			return;
-		}
-		if (document.type === 'template') {
-			await router.push({ path: '/templates', query: { imported: document.id } });
-			return;
-		}
-		if (deletedMode.value) {
-			await router.replace({ path: '/articles' });
-		}
-		await refresh();
-		if (!disposed) {
-			await preview.select(articleMetadata(document));
-		}
-	});
+	const importer = useArchiveImport(
+		async (document) => {
+			if (disposed) {
+				return;
+			}
+			if (document.type === 'template') {
+				await router.push({ path: '/templates', query: { imported: document.id } });
+				return;
+			}
+			if (deletedMode.value) {
+				await router.replace({ path: '/articles' });
+			}
+			await refresh();
+			if (!disposed) {
+				await preview.select(articleMetadata(document));
+			}
+		},
+		{
+			// An unconfirmed import must be checked in the real list, never re-sent.
+			review: async () => {
+				if (deletedMode.value) {
+					await router.replace({ path: '/articles' });
+				}
+				await refresh();
+			},
+		},
+	);
 	async function refresh() {
 		if (renaming.value || opening.value || mutating.value) {
 			return;

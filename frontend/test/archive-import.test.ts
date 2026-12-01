@@ -12,12 +12,20 @@ import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import { importDocumentPackage } from '../src/request/archive-import';
+import { DocumentRequestError } from '../src/request/document';
 import { articleMetadata } from '../../backend/app/lib/article-fields';
 import type { ArticleDocument } from '../../backend/app/lib/article-document';
 import { archiveMaxBytes } from '../../backend/app/lib/archive-policy';
 import { fetchMock, healthyResponse } from './setup';
 
-jest.mock('../src/request/archive-import');
+jest.mock('../src/request/archive-import', () => {
+	return {
+		...jest.requireActual<typeof import('../src/request/archive-import')>(
+			'../src/request/archive-import',
+		),
+		importDocumentPackage: jest.fn(),
+	};
+});
 jest.mock('../src/component/editor/rich-text-editor', () => {
 	return {
 		__esModule: true,
@@ -94,7 +102,11 @@ beforeEach(() => {
 		return {
 			ok: true,
 			json: async () => {
-				return { success: true, data: imported, draftState: { status: 'available', drafts: [], issues: [] } };
+				return {
+					success: true,
+					data: imported,
+					draftState: { status: 'available', drafts: [], issues: [] },
+				};
 			},
 		};
 	});
@@ -156,17 +168,75 @@ test('import from deleted mode returns to normal articles so the new document ca
 	expect(router.currentRoute.value.query.deleted).toBeUndefined();
 	expect(view.find(`[data-article-id="${imported.id}"]`).exists()).toBe(true);
 });
-test('broken package or storage errors retain the original selected file for retry and preserve draft input', async () => {
+test('a lost response asks for the list first, and a second copy needs an explicit second decision', async () => {
 	const { view, draft } = await open();
 	draft.update('article', '<p>保护正文</p>');
 	const before = draft.articleEditingFingerprint();
 	jest.mocked(importDocumentPackage).mockRejectedValueOnce(
-		new Error('图片缺失，请重新导出完整包。'),
+		new DocumentRequestError('IMPORT_UNCONFIRMED', '导入结果尚未确认，请核对列表。'),
+	);
+	await choose(view);
+	await view.get('[data-action="confirm-import"]').trigger('click');
+	await flushPromises();
+	expect(view.get('[role="dialog"]').text()).toContain('尚未确认');
+	// The primary action is the list check, and it must never send the bytes again.
+	await view.get('[data-action="review-import"]').trigger('click');
+	await flushPromises();
+	expect(importDocumentPackage).toHaveBeenCalledTimes(1);
+	expect(view.find('[role="dialog"]').exists()).toBe(false);
+	expect(draft.articleEditingFingerprint()).toBe(before);
+	// Re-sending is possible only after an explicit "still create a copy" step.
+	jest.mocked(importDocumentPackage).mockImplementation(async () => {
+		documents.push(imported);
+		return imported;
+	});
+	const second = { ...imported, id: '00000000-0000-4000-8000-000000000913' };
+	jest.mocked(importDocumentPackage).mockRejectedValueOnce(
+		new DocumentRequestError('IMPORT_UNCONFIRMED', '导入结果尚未确认，请核对列表。'),
+	);
+	await choose(view);
+	await view.get('[data-action="confirm-import"]').trigger('click');
+	await flushPromises();
+	await view.get('[data-action="resend-copy"]').trigger('click');
+	await flushPromises();
+	expect(importDocumentPackage).toHaveBeenCalledTimes(2);
+	expect(view.get('[role="dialog"]').text()).toContain('另一份独立副本');
+	jest.mocked(importDocumentPackage).mockImplementation(async () => {
+		documents.push(second);
+		return second;
+	});
+	await view.get('[data-action="confirm-import"]').trigger('click');
+	await flushPromises();
+	expect(importDocumentPackage).toHaveBeenCalledTimes(3);
+	expect(view.find(`[data-article-id="${second.id}"]`).exists()).toBe(true);
+});
+
+test('a corrupt package offers selecting a new file instead of re-sending the same bytes', async () => {
+	const { view, draft } = await open();
+	draft.update('article', '<p>保护正文</p>');
+	jest.mocked(importDocumentPackage).mockRejectedValueOnce(
+		new DocumentRequestError('ARCHIVE_INCOMPLETE', '图片缺失，请重新导出完整包。'),
 	);
 	await choose(view);
 	await view.get('[data-action="confirm-import"]').trigger('click');
 	await flushPromises();
 	expect(view.get('[role="dialog"]').text()).toContain('图片缺失');
+	expect(view.find('[data-action="confirm-import"]').exists()).toBe(false);
+	expect(view.find('[data-action="reselect-file"]').exists()).toBe(true);
+	expect(importDocumentPackage).toHaveBeenCalledTimes(1);
+});
+
+test('a known storage failure keeps the selected file and offers a plain retry', async () => {
+	const { view, draft } = await open();
+	draft.update('article', '<p>保护正文</p>');
+	const before = draft.articleEditingFingerprint();
+	jest.mocked(importDocumentPackage).mockRejectedValueOnce(
+		new DocumentRequestError('IMPORT_STORAGE_ERROR', '导入失败，请检查数据目录权限。'),
+	);
+	await choose(view);
+	await view.get('[data-action="confirm-import"]').trigger('click');
+	await flushPromises();
+	expect(view.get('[role="dialog"]').text()).toContain('数据目录权限');
 	expect(view.get('[data-action="confirm-import"]').text()).toContain('重试导入');
 	expect(draft.articleEditingFingerprint()).toBe(before);
 	await view.get('[data-action="confirm-import"]').trigger('click');

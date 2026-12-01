@@ -91,8 +91,23 @@ test('preserves specific corrupt/version/resource errors from the server', async
 	await expect(importDocumentPackage(file)).rejects.toThrow('未知文档包版本');
 });
 test('a network interruption reports uncertainty so retry does not silently create duplicate articles', async () => {
-	fetchMock.mockRejectedValue(new Error('connection lost'));
+	fetchMock.mockImplementation(async (path) => {
+		if (path === '/api/csrf-token') {
+			return {
+				ok: true,
+				json: async () => {
+					return { success: true, data: { token: 'csrf' } };
+				},
+			};
+		}
+		throw new Error('connection lost');
+	});
 	await expect(importDocumentPackage(file)).rejects.toThrow('刷新文章或模板列表核对后再重试');
+});
+
+test('a request that never left the browser can be retried without checking the list', async () => {
+	fetchMock.mockRejectedValue(new Error('connection lost'));
+	await expect(importDocumentPackage(file)).rejects.toThrow('导入请求尚未发送');
 });
 test('pre-cancelled imports do not upload bytes', async () => {
 	const controller = new AbortController();
@@ -102,7 +117,15 @@ test('pre-cancelled imports do not upload bytes', async () => {
 });
 test('a 60-second timeout aborts the upload and explains that the list must be checked before retrying', async () => {
 	jest.useFakeTimers();
-	fetchMock.mockImplementation(async (_path, options) => {
+	fetchMock.mockImplementation(async (path, options) => {
+		if (path === '/api/csrf-token') {
+			return {
+				ok: true,
+				json: async () => {
+					return { success: true, data: { token: 'csrf' } };
+				},
+			};
+		}
 		return new Promise((_resolve, reject) => {
 			options?.signal?.addEventListener(
 				'abort',

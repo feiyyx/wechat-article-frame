@@ -78,22 +78,33 @@ export function useTemplateLibrary() {
 			creatingArticle.value
 		);
 	});
-	const importer = useArchiveImport(async (document) => {
-		if (disposed) {
-			return;
-		}
-		if (document.type === 'article') {
-			await router.push({ path: '/articles', query: { imported: document.id } });
-			return;
-		}
-		if (deletedMode.value) {
-			await router.replace({ path: '/templates' });
-		}
-		await refresh();
-		if (!disposed) {
-			await preview.select(templateMetadata(document));
-		}
-	});
+	const importer = useArchiveImport(
+		async (document) => {
+			if (disposed) {
+				return;
+			}
+			if (document.type === 'article') {
+				await router.push({ path: '/articles', query: { imported: document.id } });
+				return;
+			}
+			if (deletedMode.value) {
+				await router.replace({ path: '/templates' });
+			}
+			await refresh();
+			if (!disposed) {
+				await preview.select(templateMetadata(document));
+			}
+		},
+		{
+			// An unconfirmed import must be checked in the real list, never re-sent.
+			review: async () => {
+				if (deletedMode.value) {
+					await router.replace({ path: '/templates' });
+				}
+				await refresh();
+			},
+		},
+	);
 	const busy = computed(() => {
 		return editingBusy.value || importer.busy.value || !!archiveExport.exporting.value;
 	});

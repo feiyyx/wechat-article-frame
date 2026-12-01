@@ -2,6 +2,38 @@ import type { ImportedDocument } from '../../../backend/app/lib/archive-document
 import { archiveMaxBytes } from '../../../backend/app/lib/archive-policy';
 import { csrfToken, readResponse, DocumentRequestError } from './document';
 
+export type ArchiveImportFailure = 'unconfirmed' | 'invalid-package' | 'retry' | '';
+
+// A corrupt or unsupported package can never succeed by sending the same bytes again,
+// while an unconfirmed result may already be a stored document. Both need a different
+// primary action than a plain retry of a known failure.
+const invalidPackageCodes = new Set([
+	'INVALID_ARCHIVE',
+	'ARCHIVE_UNSUPPORTED_ZIP',
+	'ARCHIVE_INCOMPLETE',
+	'ARCHIVE_INVALID_RESOURCE',
+	'ARCHIVE_INVALID_REFERENCE',
+	'ARCHIVE_INVALID_PATH',
+	'INVALID_ARCHIVE_DOCUMENT',
+	'INVALID_ARCHIVE_REQUEST',
+	'UNSUPPORTED_ARCHIVE_VERSION',
+	'ARCHIVE_TOO_LARGE',
+]);
+
+export function archiveImportFailureKind(code: string): ArchiveImportFailure {
+	if (!code) {
+		return '';
+	}
+	if (invalidPackageCodes.has(code)) {
+		return 'invalid-package';
+	}
+	// The request may have been stored before the answer was lost.
+	if (code === 'IMPORT_UNCONFIRMED' || code === 'INVALID_RESPONSE') {
+		return 'unconfirmed';
+	}
+	return 'retry';
+}
+
 export async function importDocumentPackage(
 	file: File,
 	externalSignal?: AbortSignal,
@@ -28,7 +60,17 @@ export async function importDocumentPackage(
 		}
 		const { importedDocumentSchema } =
 			await import('../../../backend/app/lib/archive-document');
-		const token = await csrfToken(controller.signal);
+		let token: string;
+		try {
+			token = await csrfToken(controller.signal);
+		} catch (error) {
+			// Nothing was uploaded yet, so re-sending cannot create a duplicate.
+			throw new DocumentRequestError(
+				'IMPORT_UNSENT',
+				(error instanceof Error ? error.message : '请求校验信息无法读取。') +
+				' 导入请求尚未发送，可直接重试。',
+			);
+		}
 		const response = await fetch('/api/archives/import', {
 			method: 'POST',
 			signal: controller.signal,

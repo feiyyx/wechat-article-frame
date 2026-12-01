@@ -113,7 +113,7 @@ export default defineComponent({
 							</UiButton>
 						</div>
 					</header>
-					<ArchiveImport state={library.importer} />
+					<ArchiveImport state={library.importer} reviewLabel="核对模板列表" />
 					<nav class="article-list-modes" aria-label="模板列表范围">
 						<UiButton
 							data-action="view-active"
