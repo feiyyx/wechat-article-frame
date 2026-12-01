@@ -25,6 +25,7 @@ import {
 } from '../../backend/app/lib/draft-document';
 import { articleMetadata } from '../../backend/app/lib/article-fields';
 import { draftMetadata } from '../../backend/app/lib/draft-fields';
+import { previewOpenStorageKey } from '../src/store/preview.store';
 import { fetchMock, healthyResponse } from './setup';
 
 jest.mock('../src/component/editor/rich-text-editor', () => {
@@ -694,4 +695,67 @@ test('saving a new article from an unlinked draft lets the next confirmed save b
 		sourceArticleRevision: 1,
 		revision: 2,
 	});
+});
+
+test('a save stopped by a missing name repeats a short reason and focuses the name field in the bottom bar', async () => {
+	const { view, draft } = await open();
+	draft.update('article', '<p>没有名称的正文</p>');
+	await view.get('[data-action="save"]').trigger('click');
+	await flushPromises();
+	expect(view.get('.editor-save-feedback').text()).toContain('名称不能为空');
+	const action = view.get('[data-action="resolve-save-name"]');
+	await action.trigger('click');
+	expect(document.activeElement).toBe(
+		view.get<HTMLInputElement>('[name="document-title"]').element,
+	);
+	expect(draft.drafts.article).toBe('<p>没有名称的正文</p>');
+	// A later successful save replaces the failure instead of interrupting again.
+	draft.titles.article = '补上名称';
+	await view.get('[data-action="save"]').trigger('click');
+	await flushPromises();
+	expect(view.find('.editor-save-feedback').exists()).toBe(false);
+});
+
+test('a save stopped by an unprocessed image reports it next to the save buttons', async () => {
+	const { view, draft } = await open();
+	draft.titles.article = '图片文章';
+	draft.update('article', '<p>正文<img src="blob:http://localhost/pending"></p>');
+	await view.get('[data-action="save"]').trigger('click');
+	await flushPromises();
+	expect(view.get('.editor-save-feedback').text()).toContain('图片');
+	expect(view.find('[data-action="resolve-save-image"]').exists()).toBe(true);
+	expect(draft.drafts.article).toContain('blob:');
+});
+
+test('a revision conflict offers checking the newest version from the bottom bar', async () => {
+	const { view, draft } = await open(`/editor?id=${articleId}`);
+	draft.update('article', '<p>基于旧版本的输入</p>');
+	articles.set(articleId, { ...article(), revision: 3, content: '<p>其他窗口的新正文</p>' });
+	draft.titles.article = article().name;
+	await view.get('[data-action="save"]').trigger('click');
+	await flushPromises();
+	expect(view.get('.editor-save-feedback').text()).toContain('服务器已有新版本');
+	await view.get('[data-action="resolve-save-conflict"]').trigger('click');
+	for (let round = 0; round < 8; round++) {
+		await flushPromises();
+	}
+	expect(draft.article.document?.revision).toBe(3);
+	expect(draft.drafts.article).toBe('<p>其他窗口的新正文</p>');
+});
+
+test('the bottom-bar failure stays visible and single in the split preview layout', async () => {
+	window.localStorage.setItem(previewOpenStorageKey, 'true');
+	try {
+		const { view, draft } = await open();
+		draft.update('article', '<p>分栏时的正文</p>');
+		await view.get('[data-action="save"]').trigger('click');
+		await flushPromises();
+		expect(view.find('.editor-preview-panel').exists()).toBe(true);
+		expect(view.findAll('.editor-save-feedback')).toHaveLength(1);
+		expect(view.get('.editor-action-bar .editor-save-feedback').text()).toContain(
+			'名称不能为空',
+		);
+	} finally {
+		window.localStorage.clear();
+	}
 });

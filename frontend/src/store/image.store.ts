@@ -11,6 +11,16 @@ import {
 } from '../../../backend/app/lib/image-policy';
 
 export type ImageKind = 'article' | 'template';
+
+// A save that stopped on images needs its own recovery entry (retry the task or
+// remove it), which a plain message cannot tell apart from a validation error.
+export class ImageSaveError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'ImageSaveError';
+	}
+}
+
 export interface PendingImage {
 	id: string;
 	src: string;
@@ -268,7 +278,7 @@ export const useImageStore = defineStore('editor-images', {
 						);
 					})
 				) {
-					throw new Error(
+					throw new ImageSaveError(
 						'图片上传失败，请重试图片或移除失败图片后保存。正文和本地文件仍保留。',
 					);
 				}
@@ -284,7 +294,7 @@ export const useImageStore = defineStore('editor-images', {
 			);
 			const error = imageReferenceError(sources, resources);
 			if (error) {
-				throw new Error(error);
+				throw new ImageSaveError(error);
 			}
 			return resources;
 		},

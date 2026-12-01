@@ -10,6 +10,7 @@ import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
 import EditorSaveStatus from './editor-save-status';
+import EditorSaveFeedback from './editor-save-feedback';
 import UiDialog from '../../component/ui/dialog';
 import DocumentNameDialog from '../../component/ui/document-name-dialog';
 import EditorRecovery from './editor-recovery';
@@ -25,6 +26,27 @@ export default defineComponent({
 		const page = useEditorPage();
 		const editorContainer = shallowRef<HTMLElement>();
 		const loadCancel = ref<HTMLButtonElement>();
+		const nameInput = ref<HTMLInputElement>();
+
+		// Keep the resolution close to the visible save controls: jump to the field or
+		// task that blocks the save instead of leaving the author to find it.
+		function resolveSaveFailure(failure: string) {
+			if (failure === 'name') {
+				nameInput.value?.scrollIntoView?.({ block: 'center' });
+				nameInput.value?.focus();
+				nameInput.value?.select();
+				return;
+			}
+			if (failure === 'image') {
+				const status = document.getElementById('editor-image-status');
+				status?.scrollIntoView?.({ block: 'center' });
+				status?.querySelector<HTMLElement>('button')?.focus();
+				return;
+			}
+			if (failure === 'conflict') {
+				void page.confirmLoad();
+			}
+		}
 		watch(page.pendingLoad, async (pending) => {
 			if (pending) {
 				await nextTick();
@@ -390,6 +412,7 @@ export default defineComponent({
 									{page.kind.value === 'template' ? '模板名称' : '文章名称'}
 								</span>
 								<input
+									ref={nameInput}
 									name="document-title"
 									type="text"
 									value={page.documentTitle.value}
@@ -502,6 +525,10 @@ export default defineComponent({
 							/>
 							{page.kind.value === 'article' && (
 								<EditorActionBar editor={editorContainer.value}>
+									<EditorSaveFeedback
+										feedback={page.saveFeedback.value}
+										onResolve={resolveSaveFailure}
+									/>
 									<UiButton
 										data-action="save-as-template"
 										disabled={
@@ -567,6 +594,10 @@ export default defineComponent({
 							)}
 							{page.kind.value === 'template' && (
 								<EditorActionBar editor={editorContainer.value}>
+									<EditorSaveFeedback
+										feedback={page.saveFeedback.value}
+										onResolve={resolveSaveFailure}
+									/>
 									<UiButton
 										data-action="save"
 										variant="primary"

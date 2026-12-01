@@ -114,7 +114,11 @@ export default defineComponent({
 						/>
 					)}
 					{images?.hasStatus.value && (
-						<section class="editor-images" aria-label="图片处理状态">
+						<section
+							id="editor-image-status"
+							class="editor-images"
+							aria-label="图片处理状态"
+						>
 							{(images.error.value || images.takeover.error.value) && (
 								<UiNotice
 									tone="error"

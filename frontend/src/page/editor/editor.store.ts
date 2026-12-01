@@ -24,6 +24,8 @@ import { useEditorExport } from './editor-export.store';
 import { useTemplatePersistence } from './editor-template.store';
 import { useSaveArticleTemplate } from './editor-save-template.store';
 import { useTemplateApplication } from './editor-apply-template.store';
+import { classifySaveFailure } from '../../store/save-failure';
+import type { SaveFeedback } from './editor-save-feedback';
 
 export function useEditorPage() {
 	const route = useRoute();
@@ -288,6 +290,21 @@ export function useEditorPage() {
 			? `${state.message} 保存草稿前会重新核对来源文章，不会把未知状态当成没有草稿。`
 			: '';
 	});
+	// The bottom bar is what the author is looking at while saving, so a failure is
+	// repeated there with the one action that resolves it.
+	const saveFeedback = computed<SaveFeedback | null>(() => {
+		const current = kind.value === 'template' ? draft.template : draft.article;
+		if (current.failed && current.message) {
+			return { failure: current.failure ?? '', message: current.message };
+		}
+		if (kind.value === 'article' && draft.workingDraft.failed && draft.workingDraft.message) {
+			return {
+				failure: draft.workingDraft.failure ?? '',
+				message: draft.workingDraft.message,
+			};
+		}
+		return null;
+	});
 	async function load(force = false) {
 		template.cancelRead();
 		pendingDraft.value = null;
@@ -450,6 +467,7 @@ export function useEditorPage() {
 		const epoch = loadEpoch;
 		draft.article.saving = true;
 		draft.article.message = '';
+		draft.article.failure = '';
 		let document: ReturnType<typeof draft.articleSaveTarget> = null;
 		try {
 			if (draft.workingDraft.saving) {
@@ -532,6 +550,7 @@ export function useEditorPage() {
 					draft.markArticleDeleted(document.id);
 				}
 				draft.article.failed = true;
+				draft.article.failure = classifySaveFailure(error);
 				draft.article.message =
 					error instanceof Error ? error.message : '保存失败，当前草稿已保留，请重试。';
 			}
@@ -565,6 +584,7 @@ export function useEditorPage() {
 		const epoch = loadEpoch;
 		draft.workingDraft.saving = true;
 		draft.workingDraft.message = '';
+		draft.workingDraft.failure = '';
 		dismissDraftSuccess();
 		try {
 			await prepareImages(generation, epoch);
@@ -625,6 +645,7 @@ export function useEditorPage() {
 				return;
 			}
 			draft.workingDraft.failed = true;
+			draft.workingDraft.failure = classifySaveFailure(error);
 			draft.workingDraft.conflicted =
 				error instanceof ArticleRequestError &&
 				[
@@ -698,6 +719,7 @@ export function useEditorPage() {
 		}
 		draft.workingDraft.saving = true;
 		draft.workingDraft.message = '';
+		draft.workingDraft.failure = '';
 		try {
 			await writeDraft(
 				pending.sent,
@@ -803,6 +825,7 @@ export function useEditorPage() {
 		keepDraft,
 		workingStatus,
 		draftStateNote,
+		saveFeedback,
 		workingDirty,
 		elapsed,
 		pendingDraft,

@@ -22,6 +22,7 @@ import { articleStyleVersion } from '../../../backend/app/lib/article-style';
 import { cleanArticleHtml } from '../component/editor/sanitize-html';
 import { normalizeImportedHtml } from '../component/editor/normalize-html';
 import { useImageStore, referencedImages } from './image.store';
+import type { SaveFailure } from './save-failure';
 
 function emptyMetadata() {
 	return {
@@ -110,6 +111,7 @@ function templateState() {
 		deleted: false,
 		restored: false,
 		message: '',
+		failure: '' as SaveFailure,
 	};
 }
 
@@ -128,6 +130,7 @@ function workingState() {
 		message: '',
 		failed: false,
 		conflicted: false,
+		failure: '' as SaveFailure,
 	};
 }
 function canonicalDraft(input: DraftInput): DraftInput {
@@ -161,6 +164,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				failed: false,
 				conflicted: false,
 				deleted: false,
+				failure: '' as SaveFailure,
 			},
 		};
 	},
@@ -170,7 +174,10 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.template.knownRevision ??= this.template.document?.revision ?? 0;
 			this.template.restored ??= false;
 			this.article.conflicted ??= false;
+			this.article.failure ??= '';
+			this.template.failure ??= '';
 			this.workingDraft ??= workingState();
+			this.workingDraft.failure ??= '';
 			this.workingDraft.deleting ??= false;
 			this.workingDraft.deleted ??= false;
 			this.workingDraft.restored ??= false;
@@ -218,6 +225,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				this.workingDraft.paused = true;
 				this.workingDraft.conflicted = true;
 				this.workingDraft.failed = false;
+				this.workingDraft.failure = '';
 				this.workingDraft.message = this.workingDraft.active
 					? '这份草稿已删除。当前内容仍保留，可另存为文章，或在草稿列表恢复后重新打开。'
 					: '这份服务器草稿已删除，文章仍保留。可继续编辑文章，或再次保存草稿。';
@@ -306,6 +314,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.deleted = false;
 			this.article.failed = false;
 			this.article.conflicted = false;
+			this.article.failure = '';
 			this.article.message = '';
 			this.article.metadata = {
 				title: document.title,
@@ -352,6 +361,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.workingDraft.baseline = canonicalDraft(draftInput(document));
 			this.workingDraft.active = true;
 			this.workingDraft.failed = false;
+			this.workingDraft.failure = '';
 			this.workingDraft.conflicted = false;
 			this.workingDraft.deleted = false;
 			this.workingDraft.restored = false;
@@ -554,6 +564,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				}
 			}
 			this.template.failed = false;
+			this.template.failure = '';
 			this.template.conflicted = false;
 			this.template.deleted = false;
 			this.template.restored = false;
@@ -657,6 +668,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			};
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.failure = '';
 			this.article.conflicted = false;
 			this.article.deleted = false;
 		},
@@ -670,6 +682,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.article.metadata = emptyMetadata();
 			this.article.message = '';
 			this.article.failed = false;
+			this.article.failure = '';
 			this.article.conflicted = false;
 			this.article.deleted = false;
 			this.drafts.article = '<p></p>';
@@ -729,6 +742,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 				};
 			}
 			this.article.failed = false;
+			this.article.failure = '';
 			this.article.conflicted = false;
 			this.article.deleted = false;
 			this.article.message = unchanged

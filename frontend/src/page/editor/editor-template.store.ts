@@ -4,6 +4,7 @@ import { useEditorDraftStore } from '../../store/editor.store';
 import { useImageStore } from '../../store/image.store';
 import { hasImageImports, waitImageImports } from '../../component/editor/image-imports';
 import { readTemplate, saveTemplate, TemplateRequestError } from '../../request/template';
+import { classifySaveFailure } from '../../store/save-failure';
 
 export function useTemplatePersistence(options: {
 	active: () => boolean;
@@ -121,6 +122,7 @@ export function useTemplatePersistence(options: {
 		const current = draft.template;
 		current.saving = true;
 		current.message = '';
+		current.failure = '';
 		try {
 			do {
 				await waitImageImports(context);
@@ -153,6 +155,7 @@ export function useTemplatePersistence(options: {
 		} catch (error) {
 			if (draft.template.generation === generation) {
 				current.failed = true;
+				current.failure = classifySaveFailure(error);
 				if (
 					error instanceof TemplateRequestError &&
 					['TEMPLATE_CONFLICT', 'TEMPLATE_DELETED', 'TEMPLATE_NOT_FOUND'].includes(

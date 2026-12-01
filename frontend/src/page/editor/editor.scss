@@ -34,6 +34,43 @@
 		line-height: 18px;
 	}
 }
+.editor-save-feedback {
+	order: -1;
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	min-width: 0;
+	font-size: 13px;
+	color: #a13e37;
+	&-text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	&-action {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 8px;
+		border: 1px solid #e5ccc7;
+		border-radius: 6px;
+		background: #fff;
+		color: #a13e37;
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+		&:hover {
+			background: #fbf1ef;
+		}
+		&:focus-visible {
+			outline: 2px solid #d8a49d;
+			outline-offset: 2px;
+		}
+	}
+}
 .editor-page .tox-tinymce {
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;

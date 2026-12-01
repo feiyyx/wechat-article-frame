@@ -384,6 +384,7 @@ export function useEditorRecovery(options: {
 				if (protection) {
 					draft.article.conflicted = true;
 					draft.article.failed = true;
+					draft.article.failure = 'conflict';
 					draft.article.message =
 						protection + ' 已恢复本机内容并暂停普通写入，请重新打开核对或另存为副本。';
 				}
@@ -417,6 +418,7 @@ export function useEditorRecovery(options: {
 				if (protection) {
 					draft.template.conflicted = true;
 					draft.template.failed = true;
+					draft.template.failure = 'conflict';
 					draft.template.message =
 						protection + ' 已恢复本机内容并暂停普通保存，请下载备份后重新读取核对。';
 				}
