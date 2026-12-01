@@ -539,7 +539,10 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			this.template.baseline = canonicalTemplate(templateInput(document));
 			if (unchanged) {
 				this.titles.template = document.name;
-				this.drafts.template = document.content;
+				// Never copy document.content back into drafts.template: the persisted copy
+				// is canonicalised (hex colours become rgb), so replacing the editor's
+				// modelValue moves the caret to the start while the author keeps typing.
+				// Both sides canonicalise before comparing, so the dirty state stays correct.
 				this.template.metadata = {
 					title: document.title,
 					summary: document.summary,
