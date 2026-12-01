@@ -72,7 +72,7 @@ function article(): ArticleDocument {
 	};
 }
 function serverArticle(): ArticleRead {
-	return { ...article(), draftState: { drafts: [], issues: [] } };
+	return { ...article(), draftState: { status: 'available', drafts: [], issues: [] } };
 }
 function working(): DraftDocument {
 	return {

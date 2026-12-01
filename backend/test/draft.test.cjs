@@ -119,6 +119,7 @@ describe('server working draft API', () => {
 			.body.data;
 		const path = `/api/articles/${article.id}`;
 		assert.deepEqual((await app.httpRequest().get(path).expect(200)).body.draftState, {
+			status: 'available',
 			drafts: [],
 			issues: [],
 		});
@@ -149,10 +150,10 @@ describe('server working draft API', () => {
 		assert.equal(state.drafts.length, 1);
 		assert.equal(state.drafts[0].sourceArticleId, article.id);
 		assert.equal('content' in state.drafts[0], false);
-		assert.deepEqual(
-			(await app.httpRequest().get(`${path}/drafts`).expect(200)).body.data,
-			state,
-		);
+		assert.deepEqual((await app.httpRequest().get(`${path}/drafts`).expect(200)).body.data, {
+			drafts: state.drafts,
+			issues: state.issues,
+		});
 		const persisted = JSON.parse(
 			await files.readFile(join(directory, 'articles', article.id, 'article.json'), 'utf8'),
 		);
@@ -161,6 +162,33 @@ describe('server working draft API', () => {
 		assert.equal(
 			(await app.httpRequest().get(path).expect(200)).body.draftState.drafts.length,
 			0,
+		);
+	});
+	it('an unreadable draft directory keeps the article readable and marks only the association as unavailable', async () => {
+		const article = (
+			await write('post', '/api/articles', toArticle(input, '草稿目录故障'), 201)
+		).body.data;
+		const path = `/api/articles/${article.id}`;
+		const { ApiError } = require('../dist/app/lib/api-error');
+		app.mockService('draft', 'forArticle', async () => {
+			throw new ApiError(
+				503,
+				'STORAGE_ERROR',
+				'草稿读写失败，请检查服务器数据目录权限和磁盘空间后重试。',
+			);
+		});
+		const read = await app.httpRequest().get(path).expect(200);
+		assert.equal(read.body.data.id, article.id);
+		assert.equal(read.body.data.content, article.content);
+		assert.equal(read.body.draftState.status, 'unavailable');
+		assert.match(read.body.draftState.message, /草稿状态暂时无法读取/);
+		assert.equal('drafts' in read.body.draftState, false);
+		const preview = await app.httpRequest().get('/api/articles').expect(200);
+		assert.equal(
+			preview.body.data.articles.some((item) => {
+				return item.id === article.id;
+			}),
+			true,
 		);
 	});
 	it('confirmed overwrite reuses the draft ID and checks both revisions before explicitly rebasing its source', async () => {

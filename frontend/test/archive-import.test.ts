@@ -94,7 +94,7 @@ beforeEach(() => {
 		return {
 			ok: true,
 			json: async () => {
-				return { success: true, data: imported, draftState: { drafts: [], issues: [] } };
+				return { success: true, data: imported, draftState: { status: 'available', drafts: [], issues: [] } };
 			},
 		};
 	});

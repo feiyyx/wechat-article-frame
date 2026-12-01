@@ -13,10 +13,9 @@ import type {
 import type {
 	DraftDocument,
 	DraftInput,
-	DraftList,
 	DraftMetadata,
 } from '../../../backend/app/lib/draft-document';
-import type { ArticleRead } from '../../../backend/app/lib/article-read';
+import type { ArticleRead, ArticleDraftState } from '../../../backend/app/lib/article-read';
 import { articleInput } from '../../../backend/app/lib/article-fields';
 import { draftInput } from '../../../backend/app/lib/draft-fields';
 import { articleStyleVersion } from '../../../backend/app/lib/article-style';
@@ -152,7 +151,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 			workingDraft: workingState(),
 			template: templateState(),
 			article: {
-				draftState: null as DraftList | null,
+				draftState: null as ArticleDraftState | null,
 				document: null as ArticleDocument | null,
 				baseline: null as ArticleInput | null,
 				metadata: emptyMetadata(),

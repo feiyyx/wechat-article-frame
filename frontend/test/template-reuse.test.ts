@@ -82,7 +82,11 @@ function response(data: unknown) {
 	return {
 		ok: true,
 		json: async () => {
-			return { success: true, data, draftState: { drafts: [], issues: [] } };
+			return {
+				success: true,
+				data,
+				draftState: { status: 'available', drafts: [], issues: [] },
+			};
 		},
 	};
 }

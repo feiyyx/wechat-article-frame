@@ -343,6 +343,12 @@ export default defineComponent({
 											)}
 										</section>
 									)}
+									{page.draftStateNote.value && (
+										<UiNotice
+											data-testid="draft-state-unavailable"
+											message={page.draftStateNote.value}
+										/>
+									)}
 								</>
 							) : (
 								<>

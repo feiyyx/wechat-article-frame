@@ -7,7 +7,7 @@ import {
 	articleRevisionSchema,
 } from '../lib/article-document';
 import { validateDocument as validate, documentDeletedQuery } from '../lib/document-validation';
-import { articleDraftQuerySchema } from '../lib/article-read';
+import { articleDraftQuerySchema, type ArticleDraftState } from '../lib/article-read';
 
 export default class ArticleController extends Controller {
 	private deletedQuery() {
@@ -35,7 +35,23 @@ export default class ArticleController extends Controller {
 	async read() {
 		const id = validate(articleIdSchema, this.ctx.params.id);
 		const data = await this.ctx.business.article.read(id, this.deletedQuery());
-		const draftState = await this.ctx.business.draft.forArticle(id);
+		let draftState: ArticleDraftState;
+		try {
+			draftState = {
+				status: 'available',
+				...(await this.ctx.business.draft.forArticle(id)),
+			};
+		} catch (error) {
+			// The body above is already readable; only the association failed. Reporting
+			// the article as an error would hide a healthy copy, and reporting an empty
+			// list would let the editor overwrite a draft it never saw.
+			this.ctx.logger.warn('关联草稿状态读取失败：%s', error);
+			draftState = {
+				status: 'unavailable',
+				message:
+					'关联草稿状态暂时无法读取，文章正文仍可阅读、预览和下载备份；草稿操作可重试。',
+			};
+		}
 		this.ctx.body = { success: true, data, draftState };
 	}
 	async drafts() {

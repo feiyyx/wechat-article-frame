@@ -76,7 +76,11 @@ function working(patch: Partial<DraftDocument> = {}): DraftDocument {
 }
 function response(
 	data: unknown,
-	draftState = { drafts: [] as ReturnType<typeof draftMetadata>[], issues: [] },
+	draftState = {
+		status: 'available' as const,
+		drafts: [] as ReturnType<typeof draftMetadata>[],
+		issues: [],
+	},
 ) {
 	return {
 		ok: true,
@@ -191,7 +195,7 @@ function serve() {
 						isDraft ? 'DRAFT_DELETED' : 'ARTICLE_DELETED',
 						'文档已删除，当前内容仍保留。',
 					)
-				: response(current, associated(id));
+				: response(current, { status: 'available', ...associated(id) });
 		}
 		if (isDraft) {
 			const { revision, ...input } = draftUpdateSchema.parse(body);
@@ -627,7 +631,8 @@ test('an existing draft is returned with the article and cancellation, Escape an
 		working({ name: '已有服务器草稿', sourceArticleId: articleId, sourceArticleRevision: 1 }),
 	);
 	const { view, draft } = await open(`/editor?id=${articleId}`);
-	expect(draft.article.draftState?.drafts[0]?.id).toBe(draftId);
+	const state = draft.article.draftState;
+	expect(state?.status === 'available' && state.drafts[0]?.id).toBe(draftId);
 	draft.update('article', '<p>当前未保存的修改</p>');
 	await view.get('[data-action="keep-draft"]').trigger('click');
 	await flushPromises();

@@ -110,6 +110,7 @@ export async function readArticle(
 		);
 	}
 	if (
+		document.draftState.status === 'available' &&
 		document.draftState.drafts.some((draft) => {
 			return draft.sourceArticleId !== parsed.data || draft.deletedAt !== null;
 		})

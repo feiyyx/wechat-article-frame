@@ -282,6 +282,12 @@ export function useEditorPage() {
 								: ''
 							: `草稿于 ${elapsed.value} 秒前保存`;
 	});
+	const draftStateNote = computed(() => {
+		const state = draft.article.draftState;
+		return state?.status === 'unavailable'
+			? `${state.message} 保存草稿前会重新核对来源文章，不会把未知状态当成没有草稿。`
+			: '';
+	});
 	async function load(force = false) {
 		template.cancelRead();
 		pendingDraft.value = null;
@@ -570,7 +576,7 @@ export function useEditorPage() {
 				if (disposed || draft.article.generation !== generation || loadEpoch !== epoch) {
 					return;
 				}
-				draft.article.draftState = state;
+				draft.article.draftState = { status: 'available', ...state };
 				if (state.issues.length) {
 					throw new ArticleRequestError(
 						'DRAFT_STATE_UNAVAILABLE',
@@ -796,6 +802,7 @@ export function useEditorPage() {
 		saveCopy,
 		keepDraft,
 		workingStatus,
+		draftStateNote,
 		workingDirty,
 		elapsed,
 		pendingDraft,

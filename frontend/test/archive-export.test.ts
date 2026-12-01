@@ -131,7 +131,11 @@ beforeEach(() => {
 		return {
 			ok: true,
 			json: async () => {
-				return { success: true, data: stored, draftState: { drafts: [], issues: [] } };
+				return {
+					success: true,
+					data: stored,
+					draftState: { status: 'available', drafts: [], issues: [] },
+				};
 			},
 		};
 	});
