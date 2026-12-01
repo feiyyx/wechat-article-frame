@@ -54,7 +54,11 @@ function response(data: unknown) {
 	return {
 		ok: true,
 		json: async () => {
-			return { success: true, data, draftState: { status: 'available', drafts: [], issues: [] } };
+			return {
+				success: true,
+				data,
+				draftState: { status: 'available', drafts: [], issues: [] },
+			};
 		},
 	};
 }
@@ -192,6 +196,26 @@ async function rename(view: VueWrapper, name: string, id = firstId) {
 	await view.get('.article-rename').trigger('submit');
 	await flushPromises();
 }
+
+test('saved articles carry no duplicate draft label while deleted rows keep an explicit one', async () => {
+	const deleted = {
+		...document(secondId),
+		deletedAt: '2026-10-11T00:00:00.000Z',
+	};
+	fetchMock.mockImplementation(async (url) => {
+		const scope = String(url).includes('deleted=true');
+		return response({
+			articles: (scope ? [deleted] : [document()]).map(articleMetadata),
+			issues: [],
+		});
+	});
+	const { view, router } = await open();
+	expect(view.get(`[data-article-id="${firstId}"]`).text()).not.toContain('草稿');
+	expect(view.find('.article-status').exists()).toBe(false);
+	await router.push('/articles?deleted=true');
+	await flushPromises();
+	expect(view.get(`[data-article-id="${secondId}"]`).text()).toContain('已删除');
+});
 
 test('lists metadata alongside isolated file issues and opens a healthy article', async () => {
 	fetchMock.mockImplementation(async (url) => {

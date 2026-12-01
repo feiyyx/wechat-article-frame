@@ -82,3 +82,10 @@ test('unmounting aborts an in-flight request and clears its timeout', async () =
 	expect(signal?.aborted).toBe(true);
 	expect(jest.getTimerCount()).toBe(0);
 });
+
+test('the home note describes the template operations that already work', () => {
+	const home = openHome();
+	const note = home.get('.home-note').text();
+	expect(note).not.toContain('陆续开放');
+	expect(note).toContain('模板可新建');
+});

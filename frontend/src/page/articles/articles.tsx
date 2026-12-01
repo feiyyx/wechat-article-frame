@@ -278,11 +278,13 @@ export default defineComponent({
 														data-article-id={article.id}
 													>
 														<div class="article-row-content">
-															<span class="article-status">
-																{page.deletedMode.value
-																	? '已删除'
-																	: '草稿'}
-															</span>
+															{/* Only the deleted scope needs a per-row label; the list
+															    itself already says these are saved articles. */}
+															{page.deletedMode.value && (
+																<span class="article-status">
+																	已删除
+																</span>
+															)}
 															<h2>
 																<button
 																	type="button"

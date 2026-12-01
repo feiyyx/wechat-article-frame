@@ -112,7 +112,7 @@ export default defineComponent({
 						</div>
 					</section>
 					<p class="home-note">
-						文章与服务器草稿可在各自列表中查看、继续编辑或恢复，模板管理将陆续开放。
+						文章与服务器草稿可在各自列表中查看、继续编辑或恢复；模板可新建、编辑、导入和另存，并应用到文章正文。
 					</p>
 				</div>
 			);
