@@ -34,6 +34,7 @@ export function useEditorRecovery(options: {
 	// when the browser cannot run the editor, and that must not fail.
 	const sessionId = randomId();
 	const draft = useEditorDraftStore();
+	const images = useImageStore();
 	const ready = ref(false);
 	const candidates = ref<RecoverySnapshot[]>([]);
 	const selected = ref<RecoverySnapshot | null>(null);
@@ -48,20 +49,91 @@ export function useEditorRecovery(options: {
 	let debounce: ReturnType<typeof setTimeout> | undefined;
 	let deadline: ReturnType<typeof setTimeout> | undefined;
 	let writes: Promise<unknown> = Promise.resolve();
+	const working = computed(() => {
+		return options.kind() === 'article' && draft.workingDraft.active
+			? draft.workingDraft
+			: null;
+	});
+	const document = computed(() => {
+		return working.value?.document ?? draft[options.kind()].document;
+	});
+	const baseline = computed(() => {
+		return working.value ? working.value.baseline : draft[options.kind()].baseline;
+	});
+	const snapshotId = computed(() => {
+		const kind = options.kind();
+		return `${sessionId}:${kind}:${draft[kind].generation}`;
+	});
+	const documentKey = computed(() => {
+		const current = document.value;
+		return current ? `${current.type}:${current.id}` : `new:${options.kind()}`;
+	});
+	const target = computed(() => {
+		const current = document.value;
+		return current
+			? {
+					id: current.id,
+					revision: current.revision,
+					type: current.type,
+					createdAt: current.createdAt,
+					updatedAt: current.updatedAt,
+					sourceArticleId:
+						current.type === 'article-draft' ? current.sourceArticleId : null,
+					sourceArticleRevision:
+						current.type === 'article-draft' ? current.sourceArticleRevision : null,
+				}
+			: null;
+	});
 	watch(
-		() => {
-			const document = draft.workingDraft.active
-				? draft.workingDraft.document
-				: draft.article.document;
-			return options.kind() === 'template'
-				? `template:${draft.template.generation}:${draft.template.document?.id ?? ''}`
-				: `${draft.article.generation}:${document?.id ?? ''}`;
-		},
+		[snapshotId, documentKey],
 		() => {
 			savedAt.value = '';
 		},
 		{ flush: 'sync' },
 	);
+	// Watch structured fields separately so typing does not traverse image tasks or the baseline.
+	const detailsRevision = ref(0);
+	watch(
+		[
+			target,
+			baseline,
+			() => {
+				return draft[options.kind()].metadata;
+			},
+			() => {
+				return images[options.kind()].resources;
+			},
+			() => {
+				return images[options.kind()].tasks.map(
+					({
+						id,
+						src,
+						name,
+						blob,
+						lossless,
+						resource,
+					}) => {
+						return [id, src, name, blob, lossless, resource?.id];
+					},
+				);
+			},
+		],
+		() => {
+			detailsRevision.value++;
+		},
+		{ deep: true, flush: 'sync' },
+	);
+	const editingState = computed(() => {
+		const kind = options.kind();
+		return [
+			snapshotId.value,
+			documentKey.value,
+			draft.drafts[kind],
+			draft.titles[kind],
+			detailsRevision.value,
+		];
+	});
+	let capturedState: typeof editingState.value | undefined;
 	const live = new Set<string>();
 	const presence =
 		typeof BroadcastChannel === 'undefined'
@@ -89,96 +161,64 @@ export function useEditorRecovery(options: {
 	}
 	function capture(): RecoverySnapshot {
 		const kind = options.kind();
-		const working = kind === 'article' && draft.workingDraft.active ? draft.workingDraft : null;
-		const document =
-			kind === 'article'
-				? (working?.document ?? draft.article.document)
-				: draft.template.document;
-		const templateContent = cleanArticleHtml(
-			useImageStore().normalize('template', draft.drafts.template),
-		).html;
-		const editable: DraftInput =
-			kind === 'article'
-				? draft.workingSnapshot()
-				: {
-						...draft.templateSnapshot(),
-						type: 'article-draft',
-						content: templateContent,
-						resources: referencedImages(
-							templateContent,
-							useImageStore().template.resources,
-						),
-						sourceArticleId: null,
-						sourceArticleRevision: null,
-					};
-		const articleBaseline = draft.article.baseline;
-		const baseline =
-			kind === 'template'
-				? draft.template.baseline
-					? {
-							...draft.template.baseline,
-							type: 'article-draft' as const,
-							sourceArticleId: null,
-							sourceArticleRevision: null,
-						}
-					: null
-				: working
-					? working.baseline
-					: articleBaseline
-						? {
-								...articleBaseline,
-								type: 'article-draft' as const,
-								sourceArticleId: null,
-								sourceArticleRevision: null,
-							}
-						: null;
-		const target = document
-			? {
-					id: document.id,
-					revision: document.revision,
-					type: document.type,
-					createdAt: document.createdAt,
-					updatedAt: document.updatedAt,
-					sourceArticleId:
-						document.type === 'article-draft' ? document.sourceArticleId : null,
-					sourceArticleRevision:
-						document.type === 'article-draft' ? document.sourceArticleRevision : null,
-				}
-			: null;
+		const html = draft.drafts[kind];
+		let editable: DraftInput;
+		if (kind === 'article') {
+			editable = draft.workingSnapshot();
+		} else {
+			const content = cleanArticleHtml(images.normalize(kind, html)).html;
+			editable = {
+				...draft.templateSnapshot(),
+				type: 'article-draft',
+				content,
+				resources: referencedImages(content, images.template.resources),
+				sourceArticleId: null,
+				sourceArticleRevision: null,
+			};
+		}
+		const base = baseline.value;
 		return {
 			formatVersion: 1,
-			id: `${sessionId}:${kind}:${draft[kind].generation}`,
+			id: snapshotId.value,
 			sessionId,
 			kind,
 			editable,
-			pendingImages: useImageStore().pending(kind, draft.drafts[kind]),
-			target,
-			baseline,
-			documentKey: target ? `${target.type}:${target.id}` : `new:${kind}`,
+			pendingImages: images.pending(kind, html),
+			target: target.value,
+			baseline: base && {
+				...base,
+				type: 'article-draft',
+				sourceArticleId: base.type === 'article-draft' ? base.sourceArticleId : null,
+				sourceArticleRevision:
+					base.type === 'article-draft' ? base.sourceArticleRevision : null,
+			},
+			documentKey: documentKey.value,
 			dirty: draft.hasUnsavedEditing(kind),
 			savedAt: new Date().toISOString(),
 			resolvedAt: null,
 		};
 	}
-	function fingerprint() {
-		const snapshot = capture();
-		return JSON.stringify({ ...snapshot, savedAt: '', resolvedAt: null });
-	}
 	function clearTimers() {
 		clearTimeout(debounce);
 		clearTimeout(deadline);
+		debounce = undefined;
 		deadline = undefined;
 	}
 	async function flush(): Promise<boolean> {
 		clearTimers();
+		// A manual flush can run before Vue delivers the pending watcher callback.
+		capturedState = editingState.value;
 		const snapshot = capture();
+		const isCurrent = () => {
+			return (
+				!disposed &&
+				snapshot.id === snapshotId.value &&
+				snapshot.documentKey === documentKey.value
+			);
+		};
 		const operation = writes.then(async () => {
 			await writeRecovery(snapshot);
-			if (
-				!disposed &&
-				snapshot.id === capture().id &&
-				snapshot.documentKey === capture().documentKey
-			) {
+			if (isCurrent()) {
 				savedAt.value = snapshot.savedAt;
 				error.value = '';
 			}
@@ -189,7 +229,7 @@ export function useEditorRecovery(options: {
 			await operation;
 			return true;
 		} catch (failure) {
-			if (!disposed) {
+			if (isCurrent()) {
 				error.value =
 					failure instanceof Error
 						? failure.message
@@ -252,10 +292,11 @@ export function useEditorRecovery(options: {
 	);
 	watch(
 		() => {
-			return options.writable() && ready.value ? fingerprint() : '';
+			return options.writable() && ready.value ? editingState.value : null;
 		},
-		(value, previous) => {
-			if (!value || value === previous || disposed) {
+		(state) => {
+			if (!state || state === capturedState || disposed) {
+				clearTimers();
 				return;
 			}
 			clearTimeout(debounce);
@@ -296,7 +337,7 @@ export function useEditorRecovery(options: {
 		}
 		busy.value = true;
 		const currentEpoch = epoch;
-		const before = fingerprint();
+		const before = editingState.value;
 		let article: ArticleDocument | undefined;
 		let working: DraftDocument | undefined;
 		let template: TemplateDocument | undefined;
@@ -340,7 +381,7 @@ export function useEditorRecovery(options: {
 						failure instanceof Error ? failure.message : '无法核对服务器修订。';
 				}
 			}
-			if (disposed || currentEpoch !== epoch || before !== fingerprint()) {
+			if (disposed || currentEpoch !== epoch || before !== editingState.value) {
 				throw new Error('核对期间编辑内容或文档已变化，已取消恢复并保留新输入。');
 			}
 			const target = snapshot.target;
@@ -423,7 +464,7 @@ export function useEditorRecovery(options: {
 						protection + ' 已恢复本机内容并暂停普通保存，请下载备份后重新读取核对。';
 				}
 			}
-			const restored = useImageStore().recover(
+			const restored = images.recover(
 				snapshot.kind,
 				snapshot.editable.content,
 				snapshot.editable.resources,

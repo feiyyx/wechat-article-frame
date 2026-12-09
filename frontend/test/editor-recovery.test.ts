@@ -7,12 +7,14 @@ import {
 } from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
+import { defineComponent } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import { IDBObjectStore } from 'fake-indexeddb';
 import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
 import { useImageStore } from '../src/store/image.store';
+import { useEditorRecovery } from '../src/page/editor/editor-recovery.store';
 import { imageUrl, type ImageResource } from '../../backend/app/lib/image-resource';
 import { readArticle, saveArticle, ArticleRequestError } from '../src/request/article';
 import { readDraft, saveDraft } from '../src/request/draft';
@@ -161,6 +163,42 @@ async function open(path = '/editor?kind=article') {
 		images: useImageStore(pinia),
 	};
 }
+async function openRecovery(document?: DraftDocument) {
+	const pinia = createPinia();
+	const draft = useEditorDraftStore(pinia);
+	if (document) {
+		draft.openWorkingDraft(document);
+	}
+	const view = mount(
+		defineComponent({
+			setup() {
+				return {
+					recovery: useEditorRecovery({
+						kind: () => {
+							return 'article';
+						},
+						context: () => {
+							return document ? `article-draft:${document.id}` : 'new:article';
+						},
+						viewable: () => {
+							return true;
+						},
+						writable: () => {
+							return true;
+						},
+					}),
+				};
+			},
+			render() {
+				return null;
+			},
+		}),
+		{ global: { plugins: [pinia] } },
+	);
+	wrapper = view;
+	await settle();
+	return { draft, images: useImageStore(pinia), recovery: view.vm.recovery };
+}
 async function restore(view: VueWrapper) {
 	await view.get('[data-action="restore-recovery"]').trigger('click');
 	await view.get('[data-action="confirm-recovery"]').trigger('click');
@@ -265,18 +303,123 @@ test('editing an unsaved first article writes after one second without creating 
 test('continuous typing is checkpointed at most five seconds apart, then writes the final one-second debounce snapshot', async () => {
 	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
 	const { draft } = await open();
-	for (let index = 0; index < 7; index++) {
+	for (let index = 0; index < 6; index++) {
 		draft.update('article', `<p>连续输入 ${index}</p>`);
 		await settle();
 		await jest.advanceTimersByTimeAsync(800);
-		await settle();
 	}
+	draft.update('article', '<p>连续输入 6</p>');
+	await settle();
+	await jest.advanceTimersByTimeAsync(199);
+	expect((await listRecovery()).snapshots).toHaveLength(0);
+	await jest.advanceTimersByTimeAsync(1);
+	await settle();
 	expect((await listRecovery()).snapshots[0]?.editable.content).toBe('<p>连续输入 6</p>');
 	draft.update('article', '<p>最后输入</p>');
 	await settle();
-	await jest.advanceTimersByTimeAsync(1000);
+	await jest.advanceTimersByTimeAsync(999);
+	expect((await listRecovery()).snapshots[0]?.editable.content).toBe('<p>连续输入 6</p>');
+	await jest.advanceTimersByTimeAsync(1);
 	await settle();
 	expect((await listRecovery()).snapshots[0]?.editable.content).toBe('<p>最后输入</p>');
+});
+
+test('long article input defers capture until a write and completion does not construct another snapshot', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const { draft, images, recovery } = await openRecovery();
+	const pending = jest.spyOn(images, 'pending');
+	const normalize = jest.spyOn(images, 'normalize');
+	const stringify = jest.spyOn(JSON, 'stringify');
+	const longBody = `<p>${'长文内容。'.repeat(15_000)}</p>`;
+	draft.drafts.template = '<p>另一个正在编辑的模板</p>';
+	for (let index = 0; index < 4; index++) {
+		draft.drafts.article = `${longBody}<p>输入 ${index}</p>`;
+		await settle();
+		await jest.advanceTimersByTimeAsync(200);
+	}
+	await jest.advanceTimersByTimeAsync(799);
+	expect(pending).not.toHaveBeenCalled();
+	expect(normalize).not.toHaveBeenCalled();
+	expect(stringify).not.toHaveBeenCalled();
+	stringify.mockRestore();
+	await jest.advanceTimersByTimeAsync(1);
+	await settle();
+	expect(recovery.savedAt.value).toBeTruthy();
+	expect(pending).toHaveBeenCalledTimes(1);
+	expect(
+		normalize.mock.calls.every(([kind]) => {
+			return kind === 'article';
+		}),
+	).toBe(true);
+	expect((await listRecovery()).snapshots[0]?.editable.content).toBe(`${longBody}<p>输入 3</p>`);
+
+	draft.drafts.article = `${longBody}<p>立即备份</p>`;
+	await expect(recovery.flush()).resolves.toBe(true);
+	await jest.advanceTimersByTimeAsync(5000);
+	await settle();
+	expect(pending).toHaveBeenCalledTimes(2);
+	expect((await listRecovery()).snapshots[0]?.editable.content).toBe(
+		`${longBody}<p>立即备份</p>`,
+	);
+});
+
+test.each(['document identity', 'editing generation'] as const)(
+	'a write finishing after a change of %s only acknowledges its original document',
+	async (change) => {
+		jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+		const { draft, recovery } = await openRecovery(working());
+		let finish!: () => void;
+		const write = jest.spyOn(recoveryStorage, 'writeRecovery').mockImplementationOnce(() => {
+			return new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+		});
+		draft.drafts.article = '<p>旧文档的最后输入</p>';
+		const operation = recovery.flush();
+		await settle();
+		expect(write).toHaveBeenCalledWith(
+			expect.objectContaining({ documentKey: `article-draft:${draftId}` }),
+		);
+		if (change === 'document identity') {
+			draft.workingDraft.document = { ...working(), id: previousSession };
+		} else {
+			draft.openWorkingDraft(working());
+		}
+		finish();
+		await expect(operation).resolves.toBe(true);
+		expect(recovery.savedAt.value).toBe('');
+	},
+);
+
+test('working draft metadata, baseline, target revision and registered images checkpoint independently of body edits', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const document = {
+		...working(),
+		content: `<p>服务器正文<img src="${imageUrl(recoveredImageId)}"></p>`,
+	};
+	const { draft, images } = await openRecovery(document);
+	async function checkpoint() {
+		await settle();
+		await jest.advanceTimersByTimeAsync(1000);
+		await settle();
+		const { snapshots } = await listRecovery();
+		expect(snapshots).toHaveLength(1);
+		expect(snapshots[0]?.editable.content).toBe(document.content);
+		return snapshots[0]!;
+	}
+	expect((await checkpoint()).editable.resources).toEqual([]);
+	draft.titles.article = '本机草稿名';
+	expect((await checkpoint()).editable.name).toBe('本机草稿名');
+	draft.article.metadata.author = '本机编辑者';
+	expect((await checkpoint()).editable.author).toBe('本机编辑者');
+	draft.workingDraft.baseline!.author = '更新后的基线作者';
+	expect((await checkpoint()).baseline?.author).toBe('更新后的基线作者');
+	draft.workingDraft.document!.sourceArticleRevision = 2;
+	const revised = await checkpoint();
+	expect(revised.target?.sourceArticleRevision).toBe(2);
+	expect(revised.editable.sourceArticleRevision).toBe(2);
+	images.register('article', recoveredImage());
+	expect((await checkpoint()).editable.resources).toEqual([recoveredImage()]);
 });
 
 test.each(['article', 'template'] as const)(
@@ -381,6 +524,36 @@ test('new typing during revision verification cancels recovery without replacing
 	await settle();
 	expect(draft.drafts.article).toBe('<p>核对期间的新输入</p>');
 	expect(view.text()).toContain('已取消恢复');
+});
+
+test('new pending image bytes during revision verification cancel recovery even when the body is unchanged', async () => {
+	imageUrls();
+	await writeRecovery(snapshot('article-draft'));
+	const { draft, images, recovery } = await openRecovery(working());
+	const task = images.add('article', new Blob(['old']), '当前图片.png');
+	const content = `<p>当前正文<img src="${task.src}"></p>`;
+	draft.update('article', content);
+	recovery.pending.value = recovery.candidates.value[0]!;
+	let finish!: (document: DraftDocument) => void;
+	jest.mocked(readDraft).mockImplementationOnce(() => {
+		return new Promise((resolve) => {
+			finish = resolve;
+		});
+	});
+	const operation = recovery.restore();
+	await settle();
+	expect(readDraft).toHaveBeenCalledWith(draftId);
+	const bytes = new Blob(['new']);
+	task.blob = bytes;
+	finish(working());
+	await operation;
+	expect(recovery.error.value).toContain('已取消恢复');
+	expect(draft.drafts.article).toBe(content);
+	expect(images.article.tasks[0]?.blob).toBe(bytes);
+	const original = (await listRecovery()).snapshots.find((record) => {
+		return record.sessionId === previousSession;
+	});
+	expect(original?.resolvedAt).toBeNull();
 });
 
 test('recovering while already editing checkpoints the current input separately before replacing it', async () => {
@@ -776,29 +949,48 @@ test('restoring a pending image recreates its preview URL and checkpoints the or
 	expect(saveArticle).not.toHaveBeenCalled();
 });
 
-test('a completed template upload checkpoints the stable manifest even before the editor replaces its preview URL', async () => {
+test('template snapshots preserve pending image bytes and checkpoint upload conversion before the body changes', async () => {
 	imageUrls();
 	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
 	const { draft, images } = await open('/editor?kind=template');
-	const task = images.add('template', new Blob(['template image']), '模板.png');
-	draft.update('template', `<p>模板正文<img src="${task.src}"></p>`);
+	const src = 'blob:http://localhost/template-pending';
+	const html = `<p>模板正文<img src="${src}"></p>`;
+	draft.update('template', html);
+	async function checkpoint() {
+		await settle();
+		await jest.advanceTimersByTimeAsync(1000);
+		await settle();
+		expect(draft.drafts.template).toBe(html);
+		return (await listRecovery()).snapshots.find((value) => {
+			return value.kind === 'template';
+		})!;
+	}
+	expect((await checkpoint()).pendingImages).toEqual([]);
+	const file = new File([new Uint8Array([137, 0, 13])], '模板.png', { type: 'image/png' });
+	const task = images.add('template', file, file.name, true, src);
+	const pending = await checkpoint();
+	expect(pending.editable.content).toBe(html);
+	expect(pending.pendingImages).toEqual([
+		expect.objectContaining({ src, name: file.name, lossless: true }),
+	]);
+	expect(await blobBytes(pending.pendingImages![0]!.blob)).toEqual([137, 0, 13]);
+
+	task.blob = new File([new Uint8Array([137, 255, 13])], file.name, { type: file.type });
+	const replacement = await checkpoint();
+	expect(await blobBytes(replacement.pendingImages![0]!.blob)).toEqual([137, 255, 13]);
+	images.register('template', recoveredImage());
+	await checkpoint();
 	task.resource = recoveredImage();
 	task.status = 'success';
-	images.template.resources.push(recoveredImage());
-	await settle();
-	await jest.advanceTimersByTimeAsync(1000);
-	await settle();
-	const stored = (await listRecovery()).snapshots.find((value) => {
-		return value.kind === 'template';
-	})!;
-	expect(stored.editable.content).toContain(imageUrl(recoveredImageId));
-	expect(stored.editable.resources).toEqual([recoveredImage()]);
-	expect(stored.pendingImages).toEqual([]);
+	const uploaded = await checkpoint();
+	expect(uploaded.editable.content).toContain(imageUrl(recoveredImageId));
+	expect(uploaded.editable.resources).toEqual([recoveredImage()]);
+	expect(uploaded.pendingImages).toEqual([]);
 	const restored = images.recover(
 		'template',
-		stored.editable.content,
-		stored.editable.resources,
-		stored.pendingImages ?? [],
+		uploaded.editable.content,
+		uploaded.editable.resources,
+		uploaded.pendingImages ?? [],
 	);
 	expect(restored.missing).toBe(false);
 	expect(restored.html).toContain(imageUrl(recoveredImageId));
