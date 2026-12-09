@@ -361,32 +361,115 @@ test('external paste collapses sections that only repeat the parent typography',
 	expect(body.querySelector('strong')?.textContent).toBe('加粗');
 });
 
-test('external paste keeps wrappers that add padding, background or a different text size', () => {
-	const body = importHtml(
-		`<section style="padding: 12px"><section style="${repeatedBodyStyle}"><section style="font-size: 14px"><p>小字</p></section></section></section>`,
-		'paste',
-	);
-	expect(body.querySelectorAll('section')).toHaveLength(3);
-	expect(body.querySelector('section')?.getAttribute('style')).toContain('padding: 12px');
-	expect(body.querySelectorAll('section')[2]?.getAttribute('style')).toContain('font-size: 14px');
+test.each(['padding: 12px', 'background-color: rgb(255, 0, 0)', 'font-size: 14px'])(
+	'external paste retains pure block wrappers that add %s',
+	(style) => {
+		const body = importHtml(
+			`<section style="${repeatedBodyStyle}"><div style="${style}"><p>正文</p></div></section>`,
+			'paste',
+			{ preserveBackground: true },
+		);
+		expect(body.querySelector('section > div')?.getAttribute('style')).toContain(style);
+		expect(body.querySelector('section > div > p')?.textContent).toBe('正文');
+	},
+);
+
+test('external paste retains a block wrapper with an authored title', () => {
+	const body = importHtml('<section><div title="附注"><p>正文</p></div></section>', 'paste');
+	expect(body.querySelector('section > div[title="附注"] > p')?.textContent).toBe('正文');
 });
 
 test('external paste preserves separate lines made of sibling text blocks', () => {
-	const body = importHtml('<section><div>第一行</div><div><strong>第二行</strong></div></section>', 'paste');
-	expect(Array.from(body.querySelectorAll('section > div'), (line) => line.textContent)).toEqual([
-		'第一行', '第二行',
+	const body = importHtml(
+		`<section style="${repeatedBodyStyle}"><div style="${repeatedBodyStyle}">第一行</div><section style="${repeatedBodyStyle}"><strong>第二行</strong></section></section>`,
+		'paste',
+	);
+	const lines = Array.from(body.firstElementChild?.children ?? []);
+	expect(
+		lines.map((line) => {
+			return [line.localName, line.textContent];
+		}),
+	).toEqual([
+		['div', '第一行'],
+		['section', '第二行'],
 	]);
+	expect(lines[1]?.querySelector('strong')?.textContent).toBe('第二行');
 });
 
 test('external paste retains block boundaries between inline siblings', () => {
-	const body = importHtml('<section>前文<div>中间一行</div>后文</section>', 'paste');
-	expect(body.querySelector('section > div')?.textContent).toBe('中间一行');
+	const body = importHtml(
+		'<section>前<em>文</em><div>中间一行</div><strong>后</strong>文</section>',
+		'paste',
+	);
+	expect(body.querySelector('section')?.innerHTML).toBe(
+		'前<em>文</em><div>中间一行</div><strong>后</strong>文',
+	);
+});
+
+test.each([
+	['<br>', 'br'],
+	['&nbsp;', null],
+	['<img src="https://example.com/line.png" alt="图片">', 'img'],
+])('external paste keeps an independent line containing %s', (content, tag) => {
+	const body = importHtml(`<section>前文<div>${content}</div>后文</section>`, 'paste');
+	const line = body.querySelector('section > div');
+	expect(line).not.toBeNull();
+	if (tag) {
+		expect(line?.firstElementChild?.localName).toBe(tag);
+	} else {
+		expect(line?.textContent).toBe('\u00a0');
+	}
+});
+
+test.each([
+	['<p style="display: inline">行内段落</p>', 'p'],
+	['&nbsp;<p>段落</p>', 'p'],
+	['<span style="color: red"><strong>行内文字</strong></span><p>段落</p>', 'span'],
+])('external paste keeps a block with inline content next to other content: %s', (content, tag) => {
+	const body = importHtml(`<section>前文<div>${content}</div>后文</section>`, 'paste');
+	expect(body.querySelector(`section > div > ${tag}`)).not.toBeNull();
+});
+
+test('external paste collapses pure wrappers around semantic blocks and indentation', () => {
+	const body = importHtml(
+		`<section><div data-role="wrapper">
+			<!-- clipboard comment -->
+			<h2>标题</h2>
+			<p>正文<strong>加粗</strong></p>
+			<blockquote><p>引用</p></blockquote>
+			<ol start="3"><li>列表项</li></ol>
+			<table><tbody><tr><td>单元格</td></tr></tbody></table>
+			<pre>甲\n  乙</pre>
+		</div></section>`,
+		'paste',
+	);
+	expect(
+		Array.from(body.querySelector('section')?.children ?? [], (block) => {
+			return block.localName;
+		}),
+	).toEqual(['h2', 'p', 'blockquote', 'ol', 'table', 'pre']);
+	expect(body.querySelector('p > strong')?.textContent).toBe('加粗');
+	expect(body.querySelector('blockquote > p')?.textContent).toBe('引用');
+	expect(body.querySelector('ol[start="3"] > li')?.textContent).toBe('列表项');
+	expect(body.querySelector('table > tbody > tr > td')?.textContent).toBe('单元格');
+	expect(body.querySelector('pre')?.textContent).toBe('甲\n  乙');
+});
+
+test('external paste keeps whitespace preserved by an ancestor inside a block', () => {
+	const html = normalizePastedHtml(
+		'<section style="white-space: pre-wrap"><div><section>\n<p>正文</p></section></div></section>',
+	);
+	const body = new DOMParser().parseFromString(html, 'text/html').body;
+	expect(body.querySelector('section > section')?.firstChild?.nodeValue).toBe('\n');
 });
 
 test.each(['font-size: 1.2em', 'font-size: 120%', 'font-weight: bolder'])(
 	'external paste retains nested typography when %s compounds at each level',
 	(style) => {
-		const body = importHtml(`<section style="${style}"><div style="${style}"><p>正文</p></div></section>`, 'paste');
+		const body = importHtml(
+			`<section style="${style}"><div style="${style}"><p>正文</p></div></section>`,
+			'paste',
+		);
 		expect(body.querySelector('section > div > p')?.textContent).toBe('正文');
 	},
 );
@@ -400,14 +483,17 @@ test('external paste drops inherit-only typography wrappers from WeChat markup',
 	expect(body.textContent).toBe('公众号正文');
 });
 
-test('internal paste leaves an authored nested section chain untouched', () => {
-	const body = importHtml(
-		`<section style="${repeatedBodyStyle}"><section style="${repeatedBodyStyle}"><p>作者结构</p></section></section>`,
-		'paste',
-		{ internal: true },
-	);
-	expect(body.querySelectorAll('section')).toHaveLength(2);
-});
+test.each(['paste', 'load'] as const)(
+	'%s outside external paste leaves an authored nested section chain untouched',
+	(mode) => {
+		const body = importHtml(
+			`<section style="${repeatedBodyStyle}"><section style="${repeatedBodyStyle}"><p>作者结构</p></section></section>`,
+			mode,
+			{ internal: true },
+		);
+		expect(body.querySelectorAll('section')).toHaveLength(2);
+	},
+);
 
 test('external paste also collapses our own unmarked article wrapper chain', () => {
 	const wrapperStyle = `${repeatedBodyStyle} white-space: normal; overflow-wrap: anywhere;`;

@@ -71,7 +71,11 @@ function repeatedTextStyle(wrapper: HTMLElement, parent: HTMLElement): boolean {
 			return false;
 		}
 		const value = wrapper.style.getPropertyValue(property).trim();
-		if (value === 'inherit' || value === 'unset' || (property === 'color' && value.toLowerCase() === 'currentcolor')) {
+		if (
+			value === 'inherit' ||
+			value === 'unset' ||
+			(property === 'color' && value.toLowerCase() === 'currentcolor')
+		) {
 			continue;
 		}
 		// Matching declarations need not have the same computed value: a nested
@@ -92,10 +96,48 @@ function repeatedTextStyle(wrapper: HTMLElement, parent: HTMLElement): boolean {
 	return true;
 }
 
+// Use blocks that survive the article sanitizer and keep their own line boundary.
+const blockElements = new Set(
+	'p h1 h2 h3 h4 h5 h6 hr blockquote ul ol table div section pre figure'.split(' '),
+);
+
+function collapsesWhitespace(element: HTMLElement): boolean {
+	for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+		const value = node.style?.whiteSpace;
+		if (value && value !== 'inherit' && value !== 'unset') {
+			return value === 'normal' || value === 'nowrap' || value === 'initial';
+		}
+	}
+	return true;
+}
+
+function hasOnlyBlockChildren(wrapper: HTMLElement): boolean {
+	return (
+		wrapper.children.length > 0 &&
+		Array.from(wrapper.childNodes).every((child) => {
+			if (child.nodeType === Node.COMMENT_NODE) {
+				return true;
+			}
+			if (child.nodeType === Node.TEXT_NODE) {
+				// Ignore indentation only when CSS collapses it. NBSP can fill a blank line.
+				return (
+					/^[\t\n\f\r ]*$/.test(child.textContent ?? '') && collapsesWhitespace(wrapper)
+				);
+			}
+			return (
+				child instanceof HTMLElement &&
+				blockElements.has(child.localName) &&
+				(!child.style.display || child.style.display === 'block')
+			);
+		})
+	);
+}
+
 // WeChat's editor and our own clipboard wrapper (once an external editor strips
 // its marker) both repeat the full body typography on every nested section.
 // Left alone, each copy/paste round through another editor adds one more layer.
-// Collapse only wrappers that add no style of their own, deepest first.
+// Collapse only wrappers that add no style of their own and whose children
+// keep their own block boundaries, deepest first.
 function squashRepeatedWrappers(root: DocumentFragment): boolean {
 	let changed = false;
 	// Unwrapping a parent can make its child adjacent to a new grandparent, so one
@@ -109,6 +151,7 @@ function squashRepeatedWrappers(root: DocumentFragment): boolean {
 			if (
 				!parent ||
 				(parent.localName !== 'section' && parent.localName !== 'div') ||
+				!hasOnlyBlockChildren(wrapper) ||
 				!repeatedTextStyle(wrapper, parent)
 			) {
 				continue;
