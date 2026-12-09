@@ -33,6 +33,96 @@ function fixHeadingWrappers(root: DocumentFragment): boolean {
 	return changed;
 }
 
+// Only these properties are safe to drop when the child repeats the parent:
+// they inherit, so removing the wrapper keeps the computed value. Box styles
+// (padding, background, border, width) must stay — two identical paddings
+// really do add up, and a background is author content.
+const inheritedTextProperties = new Set([
+	'color',
+	'font',
+	'font-family',
+	'font-size',
+	'font-style',
+	'font-variant',
+	'font-weight',
+	'letter-spacing',
+	'line-height',
+	'overflow-wrap',
+	'text-align',
+	'text-indent',
+	'text-transform',
+	'white-space',
+	'word-break',
+	'word-spacing',
+]);
+
+function repeatedTextStyle(wrapper: HTMLElement, parent: HTMLElement): boolean {
+	if (
+		Array.from(wrapper.attributes).some((attribute) => {
+			// WeChat adds data-* markers that do not affect presentation; class and id
+			// are kept because a stylesheet elsewhere could still target them.
+			return attribute.name !== 'style' && !attribute.name.startsWith('data-');
+		})
+	) {
+		return false;
+	}
+	for (const property of Array.from(wrapper.style)) {
+		if (!inheritedTextProperties.has(property)) {
+			return false;
+		}
+		const value = wrapper.style.getPropertyValue(property).trim();
+		if (value === 'inherit' || value === 'unset' || (property === 'color' && value.toLowerCase() === 'currentcolor')) {
+			continue;
+		}
+		// Matching declarations need not have the same computed value: a nested
+		// 120% or bolder applies again. Only flatten unambiguous font settings.
+		if (
+			property === 'font' ||
+			(property === 'font-size' && !/^\d+(?:\.\d+)?px$/.test(value)) ||
+			(property === 'font-weight' && !/^(normal|bold|\d+)$/.test(value)) ||
+			/\bvar\(/i.test(value)
+		) {
+			return false;
+		}
+		const inherited = parent.style.getPropertyValue(property).trim();
+		if (!inherited || inherited !== value) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// WeChat's editor and our own clipboard wrapper (once an external editor strips
+// its marker) both repeat the full body typography on every nested section.
+// Left alone, each copy/paste round through another editor adds one more layer.
+// Collapse only wrappers that add no style of their own, deepest first.
+function squashRepeatedWrappers(root: DocumentFragment): boolean {
+	let changed = false;
+	// Unwrapping a parent can make its child adjacent to a new grandparent, so one
+	// pass is not enough for an alternating chain. Repeat until nothing changes;
+	// each unwrap removes an element, so this always terminates.
+	for (;;) {
+		let pass = false;
+		const wrappers = Array.from(root.querySelectorAll<HTMLElement>('section,div')).reverse();
+		for (const wrapper of wrappers) {
+			const parent = wrapper.parentElement;
+			if (
+				!parent ||
+				(parent.localName !== 'section' && parent.localName !== 'div') ||
+				!repeatedTextStyle(wrapper, parent)
+			) {
+				continue;
+			}
+			wrapper.replaceWith(...Array.from(wrapper.childNodes));
+			pass = true;
+			changed = true;
+		}
+		if (!pass) {
+			return changed;
+		}
+	}
+}
+
 function hasOnlyInlineElements(root: ParentNode): boolean {
 	return Array.from(root.querySelectorAll('*')).every((el) => {
 		return inlineElements.has(el.localName);
@@ -120,6 +210,7 @@ function normalizeHtml(
 	standalone: boolean,
 	wrapAlignedFragments = false,
 	recognizeWechatTitle = false,
+	squashWrappers = false,
 ): string {
 	const template = document.createElement('template');
 	template.innerHTML = html;
@@ -155,6 +246,9 @@ function normalizeHtml(
 				}
 			}
 		}
+	}
+	if (squashWrappers) {
+		changed = squashRepeatedWrappers(root) || changed;
 	}
 	const onlyInline = hasOnlyInlineElements(root);
 	if (recognizeWechatTitle && matchesWechatTitle(root)) {
@@ -212,5 +306,6 @@ export function normalizePastedHtml(
 		standalone,
 		!internal,
 		recognizeWechatTitle && !internal,
+		!internal,
 	);
 }

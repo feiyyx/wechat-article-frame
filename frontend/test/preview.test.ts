@@ -20,16 +20,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			name: 'RichTextEditor',
-			props: ['modelValue'],
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 
 let wrapper: VueWrapper | undefined;

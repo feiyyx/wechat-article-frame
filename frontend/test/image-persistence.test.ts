@@ -24,14 +24,10 @@ jest.mock('../src/request/image');
 jest.mock('../src/request/article');
 jest.mock('../src/request/draft');
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 jest.mock('../src/component/editor/recovery-storage', () => {
 	return {

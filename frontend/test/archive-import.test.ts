@@ -27,14 +27,10 @@ jest.mock('../src/request/archive-import', () => {
 	};
 });
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 const imported: ArticleDocument = {
 	formatVersion: 1,

@@ -14,14 +14,10 @@ import { randomId } from '../src/lib/random-id';
 import { fetchMock, healthyResponse } from './setup';
 
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 const v4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const cryptoObject = globalThis.crypto;

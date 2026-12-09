@@ -346,3 +346,106 @@ test('inferred headings still pass through the real TinyMCE sanitizer', () => {
 	expect(body.querySelector('h1')?.textContent).toBe('保留引言');
 	expect(body.querySelector('[onclick],meta')).toBeNull();
 });
+
+const repeatedBodyStyle =
+	'font-family: -apple-system, &quot;PingFang SC&quot;, sans-serif; font-size: 16px; font-weight: 400; line-height: 1.8; color: rgb(51, 51, 51); text-align: left;';
+
+test('external paste collapses sections that only repeat the parent typography', () => {
+	const nested = Array.from({ length: 5 }).reduce<string>((inner) => {
+		return `<section style="${repeatedBodyStyle}">${inner}</section>`;
+	}, '<p>正文<strong>加粗</strong></p>');
+	const body = importHtml(nested, 'paste');
+	expect(body.querySelectorAll('section')).toHaveLength(1);
+	expect(body.querySelector('section')?.getAttribute('style')).toContain('font-size: 16px');
+	expect(body.textContent).toBe('正文加粗');
+	expect(body.querySelector('strong')?.textContent).toBe('加粗');
+});
+
+test('external paste keeps wrappers that add padding, background or a different text size', () => {
+	const body = importHtml(
+		`<section style="padding: 12px"><section style="${repeatedBodyStyle}"><section style="font-size: 14px"><p>小字</p></section></section></section>`,
+		'paste',
+	);
+	expect(body.querySelectorAll('section')).toHaveLength(3);
+	expect(body.querySelector('section')?.getAttribute('style')).toContain('padding: 12px');
+	expect(body.querySelectorAll('section')[2]?.getAttribute('style')).toContain('font-size: 14px');
+});
+
+test('external paste preserves separate lines made of sibling text blocks', () => {
+	const body = importHtml('<section><div>第一行</div><div><strong>第二行</strong></div></section>', 'paste');
+	expect(Array.from(body.querySelectorAll('section > div'), (line) => line.textContent)).toEqual([
+		'第一行', '第二行',
+	]);
+});
+
+test('external paste retains block boundaries between inline siblings', () => {
+	const body = importHtml('<section>前文<div>中间一行</div>后文</section>', 'paste');
+	expect(body.querySelector('section > div')?.textContent).toBe('中间一行');
+});
+
+test.each(['font-size: 1.2em', 'font-size: 120%', 'font-weight: bolder'])(
+	'external paste retains nested typography when %s compounds at each level',
+	(style) => {
+		const body = importHtml(`<section style="${style}"><div style="${style}"><p>正文</p></div></section>`, 'paste');
+		expect(body.querySelector('section > div > p')?.textContent).toBe('正文');
+	},
+);
+
+test('external paste drops inherit-only typography wrappers from WeChat markup', () => {
+	const body = importHtml(
+		`<section style="${repeatedBodyStyle}"><section style="font-family: inherit; line-height: inherit; text-align: inherit"><p>公众号正文</p></section></section>`,
+		'paste',
+	);
+	expect(body.querySelectorAll('section')).toHaveLength(1);
+	expect(body.textContent).toBe('公众号正文');
+});
+
+test('internal paste leaves an authored nested section chain untouched', () => {
+	const body = importHtml(
+		`<section style="${repeatedBodyStyle}"><section style="${repeatedBodyStyle}"><p>作者结构</p></section></section>`,
+		'paste',
+		{ internal: true },
+	);
+	expect(body.querySelectorAll('section')).toHaveLength(2);
+});
+
+test('external paste also collapses our own unmarked article wrapper chain', () => {
+	const wrapperStyle = `${repeatedBodyStyle} white-space: normal; overflow-wrap: anywhere;`;
+	const nested = Array.from({ length: 4 }).reduce<string>((inner) => {
+		return `<section style="${wrapperStyle}">${inner}</section>`;
+	}, '<p>往返正文</p>');
+	const body = importHtml(nested, 'paste');
+	expect(body.querySelectorAll('section')).toHaveLength(1);
+	expect(body.querySelector('section')?.style.fontSize).toBe('16px');
+	expect(body.textContent).toBe('往返正文');
+});
+
+test('repeated external round trips stay at two wrappers instead of growing', () => {
+	const ourWrapper = `${repeatedBodyStyle} white-space: normal; overflow-wrap: anywhere;`;
+	let html = '<p>往返正文</p>';
+	for (let round = 0; round < 5; round++) {
+		html = normalizePastedHtml(
+			`<section style="${repeatedBodyStyle}"><section style="${ourWrapper}">${html}</section></section>`,
+			{},
+		);
+	}
+	const body = new DOMParser().parseFromString(html, 'text/html').body;
+	let depth = 0;
+	let node: Element | null = body.querySelector('p');
+	for (; node && node !== body; node = node.parentElement) {
+		if (node.localName === 'section' || node.localName === 'div') {
+			depth++;
+		}
+	}
+	expect(depth).toBe(2);
+	expect(body.textContent).toBe('往返正文');
+});
+
+test('external paste ignores WeChat data markers when collapsing wrappers', () => {
+	const body = importHtml(
+		`<section data-role="outer" style="${repeatedBodyStyle}"><section data-role="inner" style="${repeatedBodyStyle}"><p>带标记的正文</p></section></section>`,
+		'paste',
+	);
+	expect(body.querySelectorAll('section')).toHaveLength(1);
+	expect(body.textContent).toBe('带标记的正文');
+});

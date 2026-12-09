@@ -33,16 +33,10 @@ jest.mock('../src/component/editor/archive-download', () => {
 	};
 });
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			name: 'RichTextEditor',
-			props: ['modelValue', 'readonly'],
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 const id = '00000000-0000-4000-8000-000000000e01',
 	secondId = '00000000-0000-4000-8000-000000000e02',

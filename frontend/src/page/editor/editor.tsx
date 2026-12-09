@@ -32,6 +32,11 @@ export default defineComponent({
 		// task that blocks the save instead of leaving the author to find it.
 		function resolveSaveFailure(failure: string) {
 			if (failure === 'name') {
+				// The name field lives in the collapsed settings panel; reveal it first.
+				const settings = document.querySelector<HTMLDetailsElement>('.editor-settings');
+				if (settings) {
+					settings.open = true;
+				}
 				nameInput.value?.scrollIntoView?.({ block: 'center' });
 				nameInput.value?.focus();
 				nameInput.value?.select();
@@ -407,106 +412,6 @@ export default defineComponent({
 							{page.loadError.value && (
 								<UiNotice tone="error" message={page.loadError.value} />
 							)}
-							<label class="document-title-field">
-								<span>
-									{page.kind.value === 'template' ? '模板名称' : '文章名称'}
-								</span>
-								<input
-									ref={nameInput}
-									name="document-title"
-									type="text"
-									value={page.documentTitle.value}
-									maxlength="120"
-									disabled={
-										page.loading.value ||
-										!!page.loadError.value ||
-										page.pendingLoad.value
-									}
-									placeholder={
-										page.kind.value === 'template'
-											? '请输入模板名称'
-											: '请输入文章名称'
-									}
-									aria-describedby="document-name-help"
-									onInput={page.updateTitle}
-								/>
-								<small id="document-name-help">
-									名称用于识别文档，也作为默认预览标题；可在“预览信息”中单独设置标题。正文标题通过下方编辑器设置。
-								</small>
-							</label>
-							{
-								<details class="article-metadata">
-									<summary>
-										{page.kind.value === 'template'
-											? '预览信息（随模板保存）'
-											: '预览信息（随文章保存）'}
-									</summary>
-									<fieldset
-										disabled={
-											page.loading.value ||
-											!!page.loadError.value ||
-											page.pendingLoad.value
-										}
-									>
-										<label>
-											预览标题
-											<input
-												name="preview-title"
-												maxlength="200"
-												value={page.metadata.value.title}
-												placeholder="留空时使用文档名称"
-												onInput={(event) => {
-													page.updateMetadata('title', event);
-												}}
-											/>
-										</label>
-										<label>
-											作者
-											<input
-												name="preview-author"
-												maxlength="100"
-												value={page.metadata.value.author}
-												placeholder="留空时使用预览示意作者"
-												onInput={(event) => {
-													page.updateMetadata('author', event);
-												}}
-											/>
-										</label>
-										<label>
-											预览日期
-											<input
-												name="preview-date"
-												type="date"
-												value={page.metadata.value.previewDate ?? ''}
-												onInput={(event) => {
-													page.updateMetadata('previewDate', event);
-												}}
-											/>
-										</label>
-									</fieldset>
-								</details>
-							}
-							{page.kind.value === 'article' && (
-								<div class="editor-template-entry">
-									<UiButton
-										data-action="apply-template"
-										disabled={
-											!page.application.ready.value ||
-											page.application.blocked.value ||
-											page.loading.value ||
-											page.pendingLoad.value ||
-											!!page.loadError.value
-										}
-										onClick={page.application.begin}
-									>
-										应用模板
-									</UiButton>
-									<span>选择已保存模板替换正文，支持撤销。</span>
-								</div>
-							)}
-							{page.application.message.value && (
-								<UiNotice message={page.application.message.value} />
-							)}
 							<RichTextEditor
 								onReady={(editor) => {
 									editorContainer.value = editor.getContainer();
@@ -519,8 +424,135 @@ export default defineComponent({
 									page.pendingLoad.value
 								}
 								modelValue={page.html.value}
+								settingsTitle={`${
+									page.kind.value === 'template' ? '模板设置' : '文章设置'
+								}${
+									page.documentTitle.value ? ` · ${page.documentTitle.value}` : ''
+								}`}
 								onUpdate:modelValue={(html: string) => {
 									page.html.value = html;
+								}}
+								settings={() => {
+									return (
+										<>
+											<label class="document-title-field">
+												<span>
+													{page.kind.value === 'template'
+														? '模板名称'
+														: '文章名称'}
+												</span>
+												<input
+													ref={nameInput}
+													name="document-title"
+													type="text"
+													value={page.documentTitle.value}
+													maxlength="120"
+													disabled={
+														page.loading.value ||
+														!!page.loadError.value ||
+														page.pendingLoad.value
+													}
+													placeholder={
+														page.kind.value === 'template'
+															? '请输入模板名称'
+															: '请输入文章名称'
+													}
+													aria-describedby="document-name-help"
+													onInput={page.updateTitle}
+												/>
+												<small id="document-name-help">
+													名称用于识别文档，也作为默认预览标题；可在“预览信息”中单独设置标题。正文标题通过下方编辑器设置。
+												</small>
+											</label>
+											{
+												<details class="article-metadata">
+													<summary>
+														{page.kind.value === 'template'
+															? '预览信息（随模板保存）'
+															: '预览信息（随文章保存）'}
+													</summary>
+													<fieldset
+														disabled={
+															page.loading.value ||
+															!!page.loadError.value ||
+															page.pendingLoad.value
+														}
+													>
+														<label>
+															预览标题
+															<input
+																name="preview-title"
+																maxlength="200"
+																value={page.metadata.value.title}
+																placeholder="留空时使用文档名称"
+																onInput={(event) => {
+																	page.updateMetadata(
+																		'title',
+																		event,
+																	);
+																}}
+															/>
+														</label>
+														<label>
+															作者
+															<input
+																name="preview-author"
+																maxlength="100"
+																value={page.metadata.value.author}
+																placeholder="留空时使用预览示意作者"
+																onInput={(event) => {
+																	page.updateMetadata(
+																		'author',
+																		event,
+																	);
+																}}
+															/>
+														</label>
+														<label>
+															预览日期
+															<input
+																name="preview-date"
+																type="date"
+																value={
+																	page.metadata.value
+																		.previewDate ?? ''
+																}
+																onInput={(event) => {
+																	page.updateMetadata(
+																		'previewDate',
+																		event,
+																	);
+																}}
+															/>
+														</label>
+													</fieldset>
+												</details>
+											}
+											{page.kind.value === 'article' && (
+												<div class="editor-template-entry">
+													<UiButton
+														data-action="apply-template"
+														disabled={
+															!page.application.ready.value ||
+															page.application.blocked.value ||
+															page.loading.value ||
+															page.pendingLoad.value ||
+															!!page.loadError.value
+														}
+														onClick={page.application.begin}
+													>
+														应用模板
+													</UiButton>
+													<span>选择已保存模板替换正文，支持撤销。</span>
+												</div>
+											)}
+											{page.application.message.value && (
+												<UiNotice
+													message={page.application.message.value}
+												/>
+											)}
+										</>
+									);
 								}}
 							/>
 							{page.kind.value === 'article' && (

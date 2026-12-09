@@ -1,4 +1,9 @@
-import { defineComponent, nextTick, type PropType } from 'vue';
+import {
+	defineComponent,
+	nextTick,
+	type PropType,
+	type VNodeChild,
+} from 'vue';
 import TinyEditor from '@tinymce/tinymce-vue';
 import type { Editor } from 'tinymce';
 import UiNotice from '../ui/notice';
@@ -15,6 +20,11 @@ export default defineComponent({
 		modelValue: { type: String, default: '' },
 		readonly: Boolean,
 		imageKind: String as PropType<ImageKind>,
+		settingsTitle: { type: String, default: '' },
+		settings: {
+			type: Function as PropType<() => VNodeChild>,
+			default: undefined,
+		},
 	},
 	emits: {
 		'update:modelValue': (_html: string) => {
@@ -60,19 +70,11 @@ export default defineComponent({
 			},
 			images?.hooks,
 		);
-		return () => {
+		// The paste switches and the copy panel belong to the document settings, not
+		// to the editing surface: the page passes the metadata fields into the same slot.
+		const renderSettings = () => {
 			return (
-				<section
-					class="rich-editor-shell"
-					aria-label="正文编辑区"
-					aria-busy={state.loading.value}
-				>
-					{state.loading.value && (
-						<p class="editor-loading" role="status">
-							正在准备编辑器…
-						</p>
-					)}
-					{state.error.value && <UiNotice tone="error" message={state.error.value} />}
+				<>
 					<div class="editor-paste-controls">
 						<label class="editor-paste-options">
 							<input
@@ -103,6 +105,39 @@ export default defineComponent({
 					</p>
 					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
 					<ArticleCopy state={state.copy} />
+				</>
+			);
+		};
+		return () => {
+			return (
+				<section
+					class="rich-editor-shell"
+					aria-label="正文编辑区"
+					aria-busy={state.loading.value}
+				>
+					{state.loading.value && (
+						<p class="editor-loading" role="status">
+							正在准备编辑器…
+						</p>
+					)}
+					{state.error.value && <UiNotice tone="error" message={state.error.value} />}
+					{props.settings ? (
+						<details class="editor-settings">
+							<summary>
+								<span class="editor-settings-title">
+									{props.settingsTitle || '文档设置'}
+								</span>
+								<span class="editor-settings-hint">名称、预览、模板与复制</span>
+								<span class="editor-settings-chevron" aria-hidden="true" />
+							</summary>
+							<div class="editor-settings-body">
+								{props.settings()}
+								{renderSettings()}
+							</div>
+						</details>
+					) : (
+						renderSettings()
+					)}
 					{images && (
 						<input
 							ref={images.input}

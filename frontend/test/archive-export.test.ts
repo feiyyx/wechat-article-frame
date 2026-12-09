@@ -35,14 +35,10 @@ jest.mock('../src/component/editor/editor-backup');
 jest.mock('../src/component/editor/image-compression');
 jest.mock('../src/request/image');
 jest.mock('../src/component/editor/rich-text-editor', () => {
-	return {
-		__esModule: true,
-		default: {
-			render: () => {
-				return null;
-			},
-		},
-	};
+	const { richTextEditorMock } = jest.requireActual<
+		typeof import('./helpers/rich-text-editor-mock')
+	>('./helpers/rich-text-editor-mock');
+	return { __esModule: true, default: richTextEditorMock };
 });
 const id = '00000000-0000-4000-8000-000000000871';
 const imageId = '00000000-0000-4000-8000-000000000872';
