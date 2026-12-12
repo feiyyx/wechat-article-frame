@@ -1,3 +1,4 @@
+import EditorSnippets from './editor-snippets';
 import DeliveryProof from '../../component/editor/delivery-proof';
 import {
 	defineComponent,
@@ -447,6 +448,18 @@ export default defineComponent({
 								!page.loadError.value &&
 								!page.loading.value && (
 								<EditorOutline editor={page.application.editor.value} />
+							)}
+							{page.kind.value === 'article' && page.application.editor.value && (
+								<EditorSnippets
+									key={page.draft.article.generation}
+									editor={page.application.editor.value}
+									disabled={
+										page.loading.value ||
+										page.pendingLoad.value ||
+										!!page.loadError.value ||
+										page.draft.writing()
+									}
+								/>
 							)}
 							<RichTextEditor
 								copySession={copySession}
