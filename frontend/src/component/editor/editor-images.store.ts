@@ -9,7 +9,7 @@ import type { ImageEditorHooks } from './editor-options';
 import { useImageTakeover, type ImageImport } from './image-takeover.store';
 import { observePreviewImages } from '../preview/preview-images';
 import { useImageStore, type ImageKind, type ImageTask } from '../../store/image.store';
-import { imageLimits, imageUrl } from '../../../../backend/app/lib/image-policy';
+import { imageLimits, imageUrl } from '../../../../backend/shared/image-policy';
 import { configureImageDialog } from './image-dialog';
 
 export function useEditorImages(

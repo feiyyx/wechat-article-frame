@@ -1,5 +1,5 @@
 import { inspectImageHeader } from '../../../../backend/app/lib/image-header';
-import { imageLimits } from '../../../../backend/app/lib/image-policy';
+import { imageLimits } from '../../../../backend/shared/image-policy';
 
 function imageBlob(bytes: Uint8Array, expectedMime?: string) {
 	if (!bytes.length || bytes.length > imageLimits.inputBytes) {

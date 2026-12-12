@@ -1,3 +1,4 @@
+import type { ImageResource } from '../../../backend/app/lib/image-resource';
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { cleanArticleUrl } from '../../../backend/app/lib/article-html';
@@ -7,8 +8,7 @@ import {
 	imageIdFromUrl,
 	imageUrl,
 	imageReferenceError,
-	type ImageResource,
-} from '../../../backend/app/lib/image-policy';
+} from '../../../backend/shared/image-policy';
 
 export type ImageKind = 'article' | 'template';
 

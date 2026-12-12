@@ -2,7 +2,7 @@ import {
 	articleBodyStyle,
 	articleElementStyles,
 	articleStyleVersion,
-} from '../../../../backend/app/lib/article-style';
+} from '../../../../backend/shared/article-style';
 import { imagePlacements, type ImagePlacement } from './image-placements';
 import { normalizeImportedHtml } from './normalize-html';
 import { cleanArticleHtml } from './sanitize-html';

@@ -10,7 +10,7 @@ import {
 	type ImageKind,
 	type ImageTask,
 } from '../../store/image.store';
-import { imageIdFromUrl, imageLimits, imageUrl } from '../../../../backend/app/lib/image-policy';
+import { imageIdFromUrl, imageLimits, imageUrl } from '../../../../backend/shared/image-policy';
 import { dataImageBlob, readImageSource } from './image-source';
 import { trackImageImport, resolveImageImport } from './image-imports';
 import { randomId } from '../../lib/random-id';

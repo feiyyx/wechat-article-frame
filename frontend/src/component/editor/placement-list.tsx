@@ -5,7 +5,7 @@ import {
 	watch,
 	type PropType,
 } from 'vue';
-import { imageIdFromUrl } from '../../../../backend/app/lib/image-policy';
+import { imageIdFromUrl } from '../../../../backend/shared/image-policy';
 import type { ImagePlacement } from './image-placements';
 import UiButton from '../ui/button';
 

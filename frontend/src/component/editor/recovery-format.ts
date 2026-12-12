@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { draftInputSchema } from '../../../../backend/app/lib/draft-document';
-import { imageLimits } from '../../../../backend/app/lib/image-policy';
+import { imageLimits } from '../../../../backend/shared/image-policy';
 import { articleDocumentSchema } from '../../../../backend/app/lib/article-document';
 
 const targetSchema = articleDocumentSchema

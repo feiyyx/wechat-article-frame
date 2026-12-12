@@ -18,7 +18,7 @@ import type {
 import type { ArticleRead, ArticleDraftState } from '../../../backend/app/lib/article-read';
 import { articleInput } from '../../../backend/app/lib/article-fields';
 import { draftInput } from '../../../backend/app/lib/draft-fields';
-import { articleStyleVersion } from '../../../backend/app/lib/article-style';
+import { articleStyleVersion } from '../../../backend/shared/article-style';
 import { cleanArticleHtml } from '../component/editor/sanitize-html';
 import { normalizeImportedHtml } from '../component/editor/normalize-html';
 import { useImageStore, referencedImages } from './image.store';

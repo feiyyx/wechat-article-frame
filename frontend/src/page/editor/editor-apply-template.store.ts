@@ -8,7 +8,7 @@ import {
 } from 'vue';
 import type { Editor } from 'tinymce';
 import type { TemplateDocument, TemplateList } from '../../../../backend/app/lib/template-document';
-import { imageReferenceError } from '../../../../backend/app/lib/image-policy';
+import { imageReferenceError } from '../../../../backend/shared/image-policy';
 import { templateMetadata } from '../../../../backend/app/lib/template-fields';
 import { cleanArticleHtml } from '../../component/editor/sanitize-html';
 import { useEditorDraftStore } from '../../store/editor.store';

@@ -1,3 +1,4 @@
+const { BrowserDependencies } = require('./browser-dependencies.cjs');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 const { loadEnvFile } = require('node:process');
@@ -79,6 +80,7 @@ module.exports = (_env, argv) => {
 			],
 		},
 		plugins: [
+			new BrowserDependencies(),
 			new CopyWebpackPlugin({
 				patterns: [
 					...tinyRuntimeFiles.map((file) => {

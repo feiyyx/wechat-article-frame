@@ -1,5 +1,5 @@
 import { inspectImageHeader } from '../../../../backend/app/lib/image-header';
-import { imageLimits } from '../../../../backend/app/lib/image-policy';
+import { imageLimits } from '../../../../backend/shared/image-policy';
 
 export async function compressImage(file: Blob, lossless = false) {
 	if (!file.size || file.size > imageLimits.inputBytes) {

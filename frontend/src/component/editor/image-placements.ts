@@ -1,4 +1,4 @@
-import { imageIdFromUrl } from '../../../../backend/app/lib/image-policy';
+import { imageIdFromUrl } from '../../../../backend/shared/image-policy';
 
 export interface ImagePlacement {
 	position: number;

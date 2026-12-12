@@ -7,8 +7,8 @@ import {
 } from 'vue';
 import type { Editor } from 'tinymce';
 import type { TemplateMetadata } from '../../../../backend/app/lib/template-document';
-import { imageReferenceError } from '../../../../backend/app/lib/image-policy';
-import { articleStyleVersion } from '../../../../backend/app/lib/article-style';
+import { imageReferenceError } from '../../../../backend/shared/image-policy';
+import { articleStyleVersion } from '../../../../backend/shared/article-style';
 import { useImageStore, referencedImages } from '../../store/image.store';
 import { cleanArticleHtml } from '../../component/editor/sanitize-html';
 import { saveTemplate, listTemplates, prepareTemplateApplication } from '../../request/template';

@@ -1,1 +1,1 @@
-export { articleContentStyle } from '../../../../backend/app/lib/article-style';
+export { articleContentStyle } from '../../../../backend/shared/article-style';

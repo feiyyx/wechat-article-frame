@@ -6,5 +6,11 @@
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
 		"types": ["node"]
 	},
-	"include": ["app/**/*.ts", "config/**/*.ts", "src/**/*.ts", "typings/**/*.d.ts"]
+	"include": [
+		"app/**/*.ts",
+		"shared/**/*.ts",
+		"config/**/*.ts",
+		"src/**/*.ts",
+		"typings/**/*.d.ts"
+	]
 }
