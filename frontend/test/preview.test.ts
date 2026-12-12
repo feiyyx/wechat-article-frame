@@ -422,3 +422,40 @@ test('blocked browser storage still allows toggling the preview without losing t
 	expect(wrapper.getComponent(RichTextEditor).vm).toBe(editor);
 	expect(useEditorDraftStore(pinia).drafts.article).toBe(draft);
 });
+
+test('T04 ten metadata edits do not re-sanitize the long body or replace its images', async () => {
+	const module = await import('../src/component/preview/preview-document');
+	const clean = jest.spyOn(module, 'sanitizePreviewHtml');
+	const html =
+		'<p>长文段落</p>'.repeat(100) +
+		'<p>' +
+		'图文'.repeat(10000) +
+		'</p>' +
+		'<p><img src="/api/images/test"></p>'.repeat(30);
+	wrapper = mount(PhonePreview, {
+		attachTo: document.body,
+		props: { html },
+		global: { plugins: [createPinia()] },
+	});
+	const iframe = wrapper.get<HTMLIFrameElement>('iframe');
+	const doc = iframe.element.contentDocument!;
+	doc.open();
+	doc.write(previewDocument);
+	doc.close();
+	await iframe.trigger('load');
+	await flushPromises();
+	const first = doc.querySelector('img');
+	const reader = doc.querySelector('.reading-scroll')!;
+	reader.scrollTop = 187;
+	clean.mockClear();
+	for (let i = 0; i < 10; i++) {
+		await wrapper.setProps({ author: `作者 ${i}`, date: `2026-01-${i + 10}` });
+	}
+	expect(clean).not.toHaveBeenCalled();
+	expect(doc.querySelector('.article-author')?.textContent).toBe('作者 9');
+	expect(doc.querySelector('img')).toBe(first);
+	expect(reader.scrollTop).toBe(187);
+	await wrapper.setProps({ html: '<p>下一稿</p><script>ignore()</script>' });
+	expect(clean).toHaveBeenCalledTimes(1);
+	expect(doc.querySelector('.article-body')?.innerHTML).toBe('<p>下一稿</p>');
+});

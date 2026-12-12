@@ -82,7 +82,7 @@ export function usePhonePreview(props: PreviewContent) {
 			scale.value = Math.min(1, stage.value.clientWidth / (settings.device.width + 20));
 		}
 	}
-	function updateDocument() {
+	function updateBody() {
 		const doc = frame.value?.contentDocument;
 		const body = doc?.querySelector<HTMLElement>('.article-body');
 		if (disposed || !body) {
@@ -97,6 +97,12 @@ export function usePhonePreview(props: PreviewContent) {
 			renderedBody = body;
 			renderedHtml = html;
 			images.refresh();
+		}
+	}
+	function updateMetadata() {
+		const doc = frame.value?.contentDocument;
+		if (disposed || !doc) {
+			return;
 		}
 		const fields: readonly [string, string][] = [
 			['.article-title', props.title],
@@ -113,7 +119,8 @@ export function usePhonePreview(props: PreviewContent) {
 	}
 	function loaded() {
 		releaseDocument?.();
-		updateDocument();
+		updateBody();
+		updateMetadata();
 		const doc = frame.value?.contentDocument;
 		if (!doc) {
 			return;
@@ -157,8 +164,25 @@ export function usePhonePreview(props: PreviewContent) {
 		};
 	}
 	watch(() => {
-		return [props.html, props.title, props.author, props.date, props.footer];
-	}, updateDocument);
+		return props.html;
+	}, updateBody);
+	watch(
+		[
+			() => {
+				return props.title;
+			},
+			() => {
+				return props.author;
+			},
+			() => {
+				return props.date;
+			},
+			() => {
+				return props.footer;
+			},
+		],
+		updateMetadata,
+	);
 	watch(
 		() => {
 			return settings.deviceId;
