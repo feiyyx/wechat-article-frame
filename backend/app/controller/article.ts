@@ -1,3 +1,4 @@
+import { deliveryInputSchema } from '../lib/delivery-document';
 import { Controller } from 'egg';
 import {
 	articleIdSchema,
@@ -12,6 +13,31 @@ import { articleDraftQuerySchema, type ArticleDraftState } from '../lib/article-
 export default class ArticleController extends Controller {
 	private deletedQuery() {
 		return documentDeletedQuery(this.ctx);
+	}
+	async markDelivery() {
+		const data = await this.ctx.business.article.markDelivery(
+			validate(articleIdSchema, this.ctx.params.id),
+			validate(deliveryInputSchema, this.ctx.request.body),
+		);
+		this.ctx.status = 201;
+		this.ctx.body = { success: true, data };
+	}
+	async deliveries() {
+		this.ctx.body = {
+			success: true,
+			data: await this.ctx.business.article.deliveries(
+				validate(articleIdSchema, this.ctx.params.id),
+			),
+		};
+	}
+	async delivery() {
+		this.ctx.body = {
+			success: true,
+			data: await this.ctx.business.article.delivery(
+				validate(articleIdSchema, this.ctx.params.id),
+				validate(articleIdSchema, this.ctx.params.key),
+			),
+		};
 	}
 	async list() {
 		const data = await this.ctx.business.article.list(this.deletedQuery());

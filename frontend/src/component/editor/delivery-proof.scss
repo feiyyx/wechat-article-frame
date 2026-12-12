@@ -47,3 +47,34 @@
 	border-radius: 6px;
 	font: inherit;
 }
+.proof-history {
+	padding: 8px 12px;
+	margin-top: 10px;
+	background: #f6faf7;
+	border-radius: 8px;
+	ul {
+		list-style: none;
+		padding: 0;
+		max-height: 150px;
+		overflow: auto;
+	}
+	button,
+	select {
+		margin: 3px;
+		font: inherit;
+	}
+	li button {
+		border: none;
+		color: #176b50;
+		cursor: pointer;
+		background: transparent;
+		text-align: start;
+	}
+	.proof-body {
+		background: white;
+		img {
+			max-width: 100%;
+			height: auto;
+		}
+	}
+}

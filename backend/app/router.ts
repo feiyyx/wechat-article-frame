@@ -14,6 +14,9 @@ export default (app: Application) => {
 	app.router.put('/api/templates/:id', app.controller.template.update);
 	app.router.post('/api/archives/export', app.controller.archive.current);
 	app.router.post('/api/archives/import', app.controller.archive.restore);
+	app.router.get('/api/articles/:id/deliveries', app.controller.article.deliveries);
+	app.router.post('/api/articles/:id/deliveries', app.controller.article.markDelivery);
+	app.router.get('/api/articles/:id/deliveries/:key', app.controller.article.delivery);
 	app.router.get('/api/articles/:id/export', app.controller.archive.saved);
 	app.router.post('/api/images', app.controller.image.upload);
 	app.router.get('/api/images/:id/metadata', app.controller.image.metadata);

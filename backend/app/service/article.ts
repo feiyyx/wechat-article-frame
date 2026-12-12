@@ -1,3 +1,5 @@
+import { DeliveryRepository } from '../lib/delivery-repository';
+import type { Delivery } from '../lib/delivery-document';
 import { Service } from 'egg';
 import { ArticleRepository } from '../lib/article-repository';
 import { ApiError } from '../lib/api-error';
@@ -18,6 +20,28 @@ export default class ArticleService extends Service {
 				'文章读写失败，请检查服务器数据目录权限和磁盘空间后重试。当前草稿仍可保留。',
 			);
 		}
+	}
+	async markDelivery(
+		id: string,
+		revision: number,
+		prepare: (article: ArticleDocument) => Promise<Delivery>,
+	) {
+		return this.storage((repository) => {
+			return repository.atRevision(id, revision, async (article) => {
+				const record = await prepare(article);
+				return new DeliveryRepository(repository.directory).create(record);
+			});
+		});
+	}
+	async deliveries(id: string) {
+		return this.storage((repository) => {
+			return new DeliveryRepository(repository.directory).list(id);
+		});
+	}
+	async delivery(id: string, key: string) {
+		return this.storage((repository) => {
+			return new DeliveryRepository(repository.directory).get(id, key);
+		});
 	}
 	async read(id: string, deleted = false) {
 		return this.storage((repository) => {

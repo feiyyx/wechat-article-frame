@@ -72,6 +72,33 @@ describe('article persistence API', () => {
 			await files.rm(directory, { recursive: true, force: true });
 		}
 	});
+	it('F06 persists a confirmed revision across restart without publishing or silently recording a newer version', async () => {
+		const article = (await write('post', '/api/articles', input, 201)).body.data;
+		const path = `/api/articles/${article.id}/deliveries`;
+		assert.deepEqual((await app.httpRequest().get(path).expect(200)).body.data.items, []);
+		const row = (await write('post', path, { revision: 1, method: 'clipboard' }, 201)).body
+			.data;
+		assert.deepEqual(row.article, article);
+		await write(
+			'put',
+			`/api/articles/${article.id}`,
+			{ ...input, revision: 1, content: '<p>新内容</p>' },
+			200,
+		);
+		await write('post', path, { revision: 1, method: 'clipboard' }, 409);
+		await app.close();
+		await start();
+		const list = (await app.httpRequest().get(path).expect(200)).body.data;
+		assert.equal(list.items.length, 1);
+		assert.equal(list.items[0].articleRevision, 1);
+		const snapshot = (await app.httpRequest().get(`${path}/${row.id}`).expect(200)).body.data;
+		assert.deepEqual(snapshot.article, article);
+		assert.equal(snapshot.method, 'clipboard');
+		const live = (await app.httpRequest().get(`/api/articles/${article.id}`).expect(200)).body
+			.data;
+		assert.equal(live.revision, 2);
+		assert.equal(live.status, 'draft');
+	});
 	it('creates, updates and reopens metadata and formatted content after an app restart', async () => {
 		const created = (await write('post', '/api/articles', input, 201)).body.data;
 		assert.equal(created.revision, 1);

@@ -1,3 +1,4 @@
+import DeliveryHistory from './delivery-history';
 import {
 	defineComponent,
 	ref,
@@ -41,6 +42,9 @@ export function captureProof(input: ProofInput) {
 export default defineComponent({
 	name: 'DeliveryProof',
 	props: {
+		article: { type: Object as PropType<{ id: string; revision: number }> },
+		canMark: Boolean,
+		editing: Boolean,
 		input: { type: Object as PropType<ProofInput>, required: true },
 		source: { type: String, required: true },
 	},
@@ -137,6 +141,15 @@ export default defineComponent({
 								);
 							})}
 							{note.value && <p role="status">{note.value}</p>}
+							{props.editing &&
+								(props.article ? (
+									<DeliveryHistory
+										article={props.article}
+										canMark={props.canMark && !stale.value}
+									/>
+								) : (
+									<p>请先保存为文章，再标记交稿。</p>
+								))}
 							<h3>正文复制效果</h3>
 							<div
 								class="proof-body"

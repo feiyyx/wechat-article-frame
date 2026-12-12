@@ -236,6 +236,15 @@ export default defineComponent({
 						!page.loadError.value &&
 						!page.pendingLoad.value && (
 						<DeliveryProof
+							editing
+							article={page.draft.article.document ?? undefined}
+							canMark={
+								!page.dirty.value &&
+								!page.draft.writing() &&
+								!page.draft.article.conflicted &&
+								!page.draft.article.deleted &&
+								!page.draft.workingDraft.active
+							}
 							key={`${page.kind.value}:${page.draft.article.generation}`}
 							source="当前编辑稿（含未保存修改）"
 							input={{ content: page.html.value, ...page.metadata.value }}

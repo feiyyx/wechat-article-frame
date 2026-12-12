@@ -20,10 +20,10 @@ interface StoredDocument {
 }
 type Metadata = Pick<StoredDocument, 'id' | 'deletedAt' | 'updatedAt'>;
 interface StorageContract<Document, Item> {
-	namespace: 'articles' | 'drafts' | 'templates';
-	fileName: 'article.json' | 'draft.json' | 'template.json';
-	label: '文章' | '草稿' | '模板';
-	prefix: 'ARTICLE' | 'DRAFT' | 'TEMPLATE';
+	namespace: 'articles' | 'drafts' | 'templates' | 'deliveries';
+	fileName: 'article.json' | 'draft.json' | 'template.json' | 'delivery.json';
+	label: '文章' | '草稿' | '模板' | '交稿记录';
+	prefix: 'ARTICLE' | 'DRAFT' | 'TEMPLATE' | 'DELIVERY';
 	schema: z.ZodType<Document>;
 	metadata: (document: Document) => Item;
 }
