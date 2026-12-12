@@ -12,7 +12,10 @@ import {
 } from './article-output';
 import { copyEventBody, writeArticleClipboard, type CopyResult } from './copy-clipboard';
 
+import type { ImagePlacement } from './image-placements';
+
 export function useArticleCopy(currentHtml: () => string) {
+	const placements = shallowRef<ImagePlacement[]>([]);
 	const busy = ref(false);
 	const message = ref('');
 	const failed = ref(false);
@@ -37,13 +40,17 @@ export function useArticleCopy(currentHtml: () => string) {
 			return;
 		}
 		const html = currentHtml();
-		const body = prepareArticleClipboard(html);
+		let rows: ImagePlacement[] = [];
+		const body = prepareArticleClipboard(html, 'document', (result) => {
+			rows = result;
+		});
 		busy.value = true;
 		message.value = '';
 		manual.value = undefined;
 		try {
 			await writeArticleClipboard(body);
 			if (currentHtml() === html) {
+				placements.value = rows;
 				receive({ body });
 			}
 		} catch (error) {
@@ -105,6 +112,7 @@ export function useArticleCopy(currentHtml: () => string) {
 		}
 	}
 	watch(currentHtml, () => {
+		placements.value = [];
 		message.value = '';
 		manual.value = undefined;
 	});
@@ -112,6 +120,7 @@ export function useArticleCopy(currentHtml: () => string) {
 		alive = false;
 	});
 	return {
+		placements,
 		busy,
 		message,
 		failed,

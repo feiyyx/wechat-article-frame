@@ -212,3 +212,29 @@ test('unwritable native clipboard always cancels the original image copy and off
 	expect(result.body.text).toBe('之前[图片]之后');
 	expect(result.body.html).not.toContain('<img');
 });
+
+test('F01 counts placements in the full snapshot separately from literal text and reused resources', async () => {
+	const a = '<img src="/api/images/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" alt="首图">';
+	const b = '<img src="/api/images/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" alt="步骤截图">';
+	source.value = `<p>教程中用 [图片] 表示插图。</p><p>开篇${a}</p><p>步骤${b}</p><p>结尾${a}</p>`;
+	const view = renderCopy();
+	await view.get('button').trigger('click');
+	await flushPromises();
+	const rows = view.findAll('.copy-placements li');
+	expect(rows).toHaveLength(3);
+	expect(
+		rows.map((row) => {
+			return row.get('strong').text();
+		}),
+	).toEqual(['[首图]', '[步骤截图]', '[首图]']);
+	expect(rows[2]!.text()).toContain('结尾');
+	for (const data of Object.values(write.mock.calls[0]![0][0]!.data)) {
+		const text = await blobText(data);
+		expect(text.match(/\[图片\]/g)).toHaveLength(4);
+		expect(text).not.toMatch(/\/api\/images|首图|步骤截图/);
+	}
+	source.value = '<p>没有图片</p>';
+	await view.get('button').trigger('click');
+	await flushPromises();
+	expect(view.find('.copy-placements').exists()).toBe(false);
+});

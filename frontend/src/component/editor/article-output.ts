@@ -3,6 +3,7 @@ import {
 	articleElementStyles,
 	articleStyleVersion,
 } from '../../../../backend/app/lib/article-style';
+import { imagePlacements, type ImagePlacement } from './image-placements';
 import { normalizeImportedHtml } from './normalize-html';
 import { cleanArticleHtml } from './sanitize-html';
 
@@ -135,6 +136,7 @@ function replaceImages(root: DocumentFragment): number {
 export function prepareArticleClipboard(
 	html: string,
 	wrap: ArticleClipboardWrap = 'document',
+	collect?: (rows: ImagePlacement[]) => void,
 ): ArticleClipboardBody {
 	const template = document.createElement('template');
 	template.innerHTML = html;
@@ -143,6 +145,7 @@ export function prepareArticleClipboard(
 		.forEach((node) => {
 			node.remove();
 		});
+	collect?.(imagePlacements(template.content));
 	const imageCount = replaceImages(template.content);
 	template.innerHTML = cleanArticleHtml(
 		normalizeImportedHtml(template.innerHTML, { standalone: wrap === 'document' }),

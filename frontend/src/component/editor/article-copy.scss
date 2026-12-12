@@ -44,3 +44,32 @@
 		outline-offset: 2px;
 	}
 }
+.copy-placements {
+	margin-block: 12px;
+	padding: 10px 14px;
+	border: 1px solid #cfdfd4;
+	border-radius: 8px;
+	background: #f8fbf8;
+	color: #263c31;
+	font-size: 14px;
+	summary {
+		cursor: pointer;
+		color: #176b50;
+		font-weight: 600;
+	}
+	ol {
+		margin: 8px 0 0;
+		padding-left: 24px;
+		max-height: 340px;
+		overflow-y: auto;
+	}
+	li {
+		padding: 9px 0;
+		overflow-wrap: anywhere;
+		border-top: 1px solid #e0eae3;
+	}
+	small {
+		display: block;
+		color: #516b5e;
+	}
+}
