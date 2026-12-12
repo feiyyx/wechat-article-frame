@@ -434,6 +434,7 @@ test('slow draft responses preserve newer edits and cannot claim those edits wer
 	expect(draft.drafts.article).toBe('<p>等待期间的新输入</p>');
 	expect(draft.workingDraft.baseline?.content).toBe('<p>请求发起时的内容</p>');
 	expect(draft.workingDirty()).toBe(true);
+	expect(view.get('.save-location summary').text()).toContain('最新修改尚未备份');
 	expect(draft.article.document?.revision).toBe(1);
 	expect(view.get('[data-testid="draft-save-success"]').text()).toContain('之后的修改仍未保存');
 });
@@ -767,4 +768,19 @@ test('W01 reading a different saved preview cannot replace the last explicitly e
 	await link.trigger('click');
 	await flushPromises();
 	expect(router.currentRoute.value.query.draftId).toBe(draftId);
+});
+
+test('W02 explains the server destination and reason for pausing autosave without a ticking status', async () => {
+	const { view, draft } = await open(`/editor?id=${articleId}`);
+	expect(view.get('.save-location summary').text()).toContain('文章已保存');
+	draft.update('article', '<p>服务器草稿</p>');
+	await keep(view);
+	expect(view.get('.save-location summary').text()).toContain('已存服务器草稿');
+	draft.workingDraft.pausedForTemplate = true;
+	draft.workingDraft.paused = true;
+	await flushPromises();
+	const status = view.get('.save-location');
+	expect(status.text()).toContain('自动保存暂停');
+	expect(status.text()).toContain('手动保存草稿');
+	expect(status.text()).not.toContain('秒前');
 });

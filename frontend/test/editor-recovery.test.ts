@@ -295,6 +295,10 @@ test('editing an unsaved first article writes after one second without creating 
 	expect(records[0]?.target).toBeNull();
 	expect(jest.mocked(saveDraft)).not.toHaveBeenCalled();
 	expect(view.find('[data-testid="local-snapshot-time"]').exists()).toBe(true);
+	expect(view.get('.save-location summary').text()).toContain('最新修改仅在本机');
+	draft.update('article', '<p>本机尚未落盘</p>');
+	await settle();
+	expect(view.get('.save-location summary').text()).toContain('最新修改尚未备份');
 	const event = new Event('beforeunload', { cancelable: true });
 	window.dispatchEvent(event);
 	expect(event.defaultPrevented).toBe(true);
@@ -582,6 +586,7 @@ test('unavailable or quota-limited storage reports failure, retains input and do
 	await settle();
 	expect(draft.drafts.article).toBe('<p>空间不足时的内容</p>');
 	expect(view.find('[data-testid="local-snapshot-time"]').exists()).toBe(false);
+	expect(view.get('.save-location summary').text()).not.toContain('仅在本机');
 	jest.spyOn(indexedDB, 'open').mockImplementation(() => {
 		throw new DOMException('Not allowed', 'SecurityError');
 	});

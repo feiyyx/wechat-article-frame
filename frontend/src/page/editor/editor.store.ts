@@ -843,6 +843,7 @@ export function useEditorPage() {
 		};
 	};
 	return {
+		dirty,
 		saveAsTemplate,
 		application,
 		metadata,

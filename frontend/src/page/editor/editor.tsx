@@ -10,6 +10,7 @@ import { useCopySession } from '../../component/editor/article-copy.store';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
+import SaveLocation from './save-location';
 import EditorSaveStatus from './editor-save-status';
 import EditorSaveFeedback from './editor-save-feedback';
 import UiDialog from '../../component/ui/dialog';
@@ -567,6 +568,7 @@ export default defineComponent({
 							/>
 							{page.kind.value === 'article' && (
 								<EditorActionBar editor={editorContainer.value}>
+									<SaveLocation page={page} />
 									<EditorSaveFeedback
 										feedback={page.saveFeedback.value}
 										onResolve={resolveSaveFailure}
@@ -636,6 +638,7 @@ export default defineComponent({
 							)}
 							{page.kind.value === 'template' && (
 								<EditorActionBar editor={editorContainer.value}>
+									<SaveLocation page={page} />
 									<EditorSaveFeedback
 										feedback={page.saveFeedback.value}
 										onResolve={resolveSaveFailure}

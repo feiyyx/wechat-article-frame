@@ -1,5 +1,6 @@
 import {
 	computed,
+	shallowRef,
 	ref,
 	watch,
 	onBeforeUnmount,
@@ -133,6 +134,7 @@ export function useEditorRecovery(options: {
 			detailsRevision.value,
 		];
 	});
+	const durableState = shallowRef<typeof editingState.value>();
 	let capturedState: typeof editingState.value | undefined;
 	const live = new Set<string>();
 	const presence =
@@ -207,7 +209,8 @@ export function useEditorRecovery(options: {
 	async function flush(): Promise<boolean> {
 		clearTimers();
 		// A manual flush can run before Vue delivers the pending watcher callback.
-		capturedState = editingState.value;
+		const state = editingState.value;
+		capturedState = state;
 		const snapshot = capture();
 		const isCurrent = () => {
 			return (
@@ -219,6 +222,7 @@ export function useEditorRecovery(options: {
 		const operation = writes.then(async () => {
 			await writeRecovery(snapshot);
 			if (isCurrent()) {
+				durableState.value = state;
 				savedAt.value = snapshot.savedAt;
 				error.value = '';
 			}
@@ -536,6 +540,9 @@ export function useEditorRecovery(options: {
 		presence?.close();
 	});
 	return {
+		upToDate: computed(() => {
+			return !!savedAt.value && !error.value && durableState.value === editingState.value;
+		}),
 		ready,
 		viewOnly,
 		blocking,
