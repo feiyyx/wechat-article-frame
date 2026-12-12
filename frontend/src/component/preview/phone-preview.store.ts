@@ -11,7 +11,11 @@ import { prepareArticleClipboard, readArticleSelection } from '../editor/article
 import { copyEventBody } from '../editor/copy-clipboard';
 import { observePreviewImages } from './preview-images';
 
+import type { Editor } from 'tinymce';
+import { focusBlock } from '../editor/editor-outline.store';
+import { correspondingBlock } from './locate-block';
 export interface PreviewContent {
+	editor?: Editor;
 	copySession?: CopySession;
 	html: string;
 	title: string;
@@ -22,6 +26,43 @@ export interface PreviewContent {
 
 export function usePhonePreview(props: PreviewContent) {
 	const settings = usePreviewSettingsStore();
+	const locating = ref(false),
+		locationNote = ref('');
+	let reference = '';
+	function toggleLocation() {
+		locating.value = !locating.value;
+		locationNote.value = '';
+		reference = renderedHtml;
+	}
+	function locate(event: MouseEvent) {
+		const editor = props.editor;
+		const target = event.target as Element | null;
+		if (
+			!locating.value ||
+			!editor ||
+			!renderedBody ||
+			!target?.closest ||
+			!renderedBody.contains(target) ||
+			target.closest('button') ||
+			!renderedBody.ownerDocument.getSelection()?.isCollapsed
+		) {
+			return;
+		}
+		locating.value = false;
+		if (
+			!editor.removed &&
+			!editor.mode.isReadOnly() &&
+			reference === renderedHtml &&
+			sanitizePreviewHtml(editor.getContent()) === renderedHtml
+		) {
+			const match = correspondingBlock(renderedBody, editor.getBody(), target);
+			if (match && focusBlock(editor, match)) {
+				locationNote.value = '已定位到编辑器中的对应段落。';
+				return;
+			}
+		}
+		locationNote.value = '预览内容已变化或无法确认段落，请刷新预览后重试。';
+	}
 	const copy = useArticleCopy(() => {
 		return props.html;
 	}, props.copySession);
@@ -108,9 +149,11 @@ export function usePhonePreview(props: PreviewContent) {
 		}
 		doc.addEventListener('copy', copySelection);
 		doc.addEventListener('click', preventNavigation);
+		doc.addEventListener('click', locate);
 		releaseDocument = () => {
 			doc.removeEventListener('copy', copySelection);
 			doc.removeEventListener('click', preventNavigation);
+			doc.removeEventListener('click', locate);
 		};
 	}
 	watch(() => {
@@ -154,6 +197,9 @@ export function usePhonePreview(props: PreviewContent) {
 		}
 	}
 	return {
+		locating,
+		locationNote,
+		toggleLocation,
 		copy,
 		settings,
 		frame,

@@ -95,3 +95,15 @@
 	text-align: center;
 	line-height: 1.7;
 }
+.preview-locate {
+	margin-bottom: 14px;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	font-size: 13px;
+	color: #335d4b;
+	[aria-pressed='true'] {
+		background: #e6f4ec;
+	}
+}

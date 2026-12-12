@@ -170,6 +170,7 @@ export const useEditorDraftStore = defineStore('editor-drafts', {
 	},
 	actions: {
 		ensureWorkingDraft() {
+			this.titles ??= { article: '', template: '' };
 			this.template ??= templateState();
 			this.template.knownRevision ??= this.template.document?.revision ?? 0;
 			this.template.restored ??= false;

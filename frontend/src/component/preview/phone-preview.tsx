@@ -1,3 +1,5 @@
+import type { Editor } from 'tinymce';
+import UiButton from '../ui/button';
 import type { CopySession } from '../editor/article-copy.store';
 import { defineComponent, type PropType } from 'vue';
 import { previewDevices } from './devices';
@@ -9,6 +11,7 @@ import ArticleCopy from '../editor/article-copy';
 export default defineComponent({
 	name: 'PhonePreview',
 	props: {
+		editor: { type: Object as PropType<Editor> },
 		copySession: { type: Object as PropType<CopySession> },
 		html: { type: String, required: true },
 		title: { type: String, default: '文章标题' },
@@ -48,6 +51,22 @@ export default defineComponent({
 						</span>
 					</div>
 					<ArticleCopy state={page.copy} />
+					{props.editor && (
+						<div class="preview-locate">
+							<UiButton
+								data-action="locate-block"
+								aria-pressed={page.locating.value}
+								onClick={page.toggleLocation}
+							>
+								{page.locating.value ? '取消定位' : '在编辑器定位段落'}
+							</UiButton>
+							<span role="status">
+								{page.locating.value
+									? '请点击下方预览中的目标段落。'
+									: page.locationNote.value}
+							</span>
+						</div>
+					)}
 					<div class="phone-preview-stage" ref={page.stage}>
 						<div
 							class="phone-preview-space"

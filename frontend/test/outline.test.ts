@@ -14,3 +14,15 @@ test('W04 reads live headings, including skips, missing labels and repeats, with
 	expect(headings[2]!.node).toBe(root.children[2]);
 	expect(root.innerHTML).toBe(original);
 });
+
+test('W05 resolves repeated text in the second same-name chapter and rejects a stale sequence', async () => {
+	const { correspondingBlock } = await import('../src/component/preview/locate-block');
+	const preview = document.createElement('div');
+	preview.innerHTML = '<h2>章节</h2><p>相同句</p>'.repeat(2);
+	const editor = preview.cloneNode(true) as HTMLElement;
+	expect(correspondingBlock(preview, editor, preview.lastElementChild!)).toBe(
+		editor.lastElementChild,
+	);
+	editor.children[1]!.textContent = '新文字';
+	expect(correspondingBlock(preview, editor, preview.lastElementChild!)).toBeUndefined();
+});

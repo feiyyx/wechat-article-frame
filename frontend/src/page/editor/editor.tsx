@@ -683,6 +683,14 @@ export default defineComponent({
 									<span>实时同步</span>
 								</div>
 								<PhonePreview
+									editor={
+										!page.loading.value &&
+										!page.pendingLoad.value &&
+										!page.loadError.value &&
+										page.kind.value === 'article'
+											? page.application.editor.value
+											: undefined
+									}
 									copySession={copySession}
 									html={page.html.value}
 									title={page.previewTitle.value}
