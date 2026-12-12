@@ -34,3 +34,42 @@ test('F05 shows exact clipboard output with real metadata only, waits for refres
 	expect(view.get('.proof-body').text()).toBe('新内容');
 	view.unmount();
 });
+
+test('F07 separates repeated image occurrences, moved paragraphs and target-only changes', async () => {
+	const { deliveryDiff } = await import('../src/component/editor/delivery-diff');
+	const a = '<img src="https://example.test/a">',
+		b = '<img src="https://example.test/b">';
+	const old = {
+		...input,
+		content: `<h2>小节</h2><p>第一</p><p>第二</p><p><a href="https://example.test/1">链接</a>${a}${b}${a}</p>`,
+	};
+	expect(deliveryDiff(old, old)).toEqual([]);
+	const next = {
+		...old,
+		summary: '摘要变化',
+		title: '标题变化',
+		content: old.content
+			.replace('example.test/1', 'example.test/2')
+			.replace(b, a)
+			.replace('第一</p><p>第二', '第二</p><p>第一'),
+	};
+	const labels = deliveryDiff(old, next).map((change) => {
+		return change.label;
+	});
+	expect(labels).toEqual(
+		expect.arrayContaining([
+			'第 2 处配图已替换',
+			'第 1 处链接地址已替换',
+			'摘要',
+			'标题',
+			expect.stringContaining('原第 3 段'),
+		]),
+	);
+	expect(
+		labels.filter((x) => {
+			return x.includes('配图');
+		}),
+	).toHaveLength(1);
+	const swapped = deliveryDiff(old, { ...old, content: old.content.replace(a + b, b + a) });
+	expect(swapped[0]?.label).toContain('移入');
+});

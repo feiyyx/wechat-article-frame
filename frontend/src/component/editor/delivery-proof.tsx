@@ -144,6 +144,8 @@ export default defineComponent({
 							{props.editing &&
 								(props.article ? (
 									<DeliveryHistory
+										proof={current}
+										stale={stale.value}
 										article={props.article}
 										canMark={props.canMark && !stale.value}
 									/>

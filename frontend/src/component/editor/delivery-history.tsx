@@ -1,4 +1,5 @@
 import {
+	computed,
 	defineComponent,
 	onBeforeUnmount,
 	ref,
@@ -14,17 +15,28 @@ import type {
 import { history, readDelivery, markDelivery } from '../../request/delivery';
 import UiButton from '../ui/button';
 import { sanitizePreviewHtml } from '../preview/preview-document';
+import { deliveryDiff } from './delivery-diff';
+import type { ProofInput } from './delivery-proof';
 const methods = { clipboard: '复制正文', package: '文档包', other: '其他方式' };
 export default defineComponent({
 	name: 'DeliveryHistory',
 	props: {
 		article: { type: Object as PropType<{ id: string; revision: number }>, required: true },
 		canMark: Boolean,
+		proof: { type: Object as PropType<ProofInput>, required: true },
+		stale: Boolean,
 	},
 	setup(props) {
 		const entries = shallowRef<DeliveryHistory>();
 		const record = shallowRef<Delivery>();
 		const note = ref('');
+		const comparing = ref(false);
+		const changes = computed(() => {
+			return comparing.value && !props.stale && record.value
+				? deliveryDiff(record.value.article, props.proof)
+				: null;
+		});
+
 		const busy = ref(false);
 		const method = ref<DeliveryInput['method']>('clipboard');
 		let epoch = 0;
@@ -50,6 +62,7 @@ export default defineComponent({
 			}
 		}
 		function reload() {
+			comparing.value = false;
 			const id = props.article.id;
 			entries.value = undefined;
 			record.value = undefined;
@@ -89,6 +102,7 @@ export default defineComponent({
 			await execute(async (current) => {
 				const result = await markDelivery(id, { revision, method: channel });
 				if (current()) {
+					comparing.value = false;
 					record.value = result;
 					note.value =
 						`已记录第 ${revision} 版交稿。` +
@@ -112,7 +126,8 @@ export default defineComponent({
 				}
 			});
 		}
-		function open(key: string) {
+		function open(key: string, compare = false) {
+			comparing.value = compare;
 			record.value = undefined;
 			return execute(async (current) => {
 				const row = await readDelivery(props.article.id, key);
@@ -160,6 +175,35 @@ export default defineComponent({
 					{entries.value?.incomplete && <p>部分记录不可用，无法确定最近一次交稿。</p>}
 					{entries.value && !entries.value.items.length && !entries.value.incomplete && (
 						<p>暂无交稿记录。</p>
+					)}
+					{entries.value?.items[0] && !entries.value.incomplete && (
+						<UiButton
+							data-action="compare-delivery"
+							disabled={busy.value || props.stale}
+							onClick={() => {
+								return void open(entries.value!.items[0]!.id, true);
+							}}
+						>
+							与上次交稿对比
+						</UiButton>
+					)}
+					{comparing.value && !busy.value && !record.value && (
+						<p>上次交稿无法读取，暂时无法比较。</p>
+					)}
+					{changes.value && (
+						<div class="delivery-diff">
+							<h3>当前校样与上次交稿的差异</h3>
+							{!changes.value.length && <p>文字、配图、链接及交稿字段均无变化。</p>}
+							{changes.value.map((change, index) => {
+								return (
+									<div key={index}>
+										<strong>{change.label}</strong>
+										<del>{change.before || '（无）'}</del>
+										<ins>{change.after || '（无）'}</ins>
+									</div>
+								);
+							})}
+						</div>
 					)}
 					<ul>
 						{entries.value?.items.map((item) => {

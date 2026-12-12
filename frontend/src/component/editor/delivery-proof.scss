@@ -78,3 +78,33 @@
 		}
 	}
 }
+.delivery-diff {
+	max-height: 360px;
+	overflow: auto;
+	> div {
+		padding: 10px 0;
+		border-top: 1px solid #dfe6df;
+	}
+	del,
+	ins {
+		display: block;
+		padding: 6px;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+		text-decoration: none;
+	}
+	del {
+		background: #ffefeb;
+		color: #833d30;
+		&::before {
+			content: '原稿　';
+		}
+	}
+	ins {
+		background: #e4f4e7;
+		color: #1a5a39;
+		&::before {
+			content: '本稿　';
+		}
+	}
+}
