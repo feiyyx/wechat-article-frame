@@ -2,6 +2,7 @@ import { defineComponent, type PropType } from 'vue';
 import UiButton from '../ui/button';
 import UiNotice from '../ui/notice';
 import type { ArticleCopyState } from './article-copy.store';
+import PlacementList from './placement-list';
 import './article-copy.scss';
 
 export default defineComponent({
@@ -28,31 +29,7 @@ export default defineComponent({
 						/>
 					)}
 					{state.placements.value.length > 0 && (
-						<details class="copy-placements">
-							<summary>查看 {state.placements.value.length} 处配图</summary>
-							<ol>
-								{state.placements.value.map((row) => {
-									return (
-										<li key={row.position}>
-											<span>
-												{row.before} <strong>[{row.alt || '图片'}]</strong>{' '}
-												{row.after}
-											</span>
-											<small>
-												{
-													{
-														local: '本地图片',
-														pending: '待上传',
-														external: '外链图片',
-														missing: '来源不可用',
-													}[row.kind]
-												}
-											</small>
-										</li>
-									);
-								})}
-							</ol>
-						</details>
+						<PlacementList rows={state.placements.value} />
 					)}
 					{state.manual.value && (
 						<section class="article-copy-manual" aria-label="手动复制正文">
