@@ -3,6 +3,7 @@ import {
 	shallowRef,
 	ref,
 	watch,
+	nextTick,
 	onBeforeUnmount,
 } from 'vue';
 import { useImageStore, referencedImages } from '../../store/image.store';
@@ -11,6 +12,7 @@ import {
 	listRecovery,
 	writeRecovery,
 	removeRecovery,
+	RecoveryStorageOpenError,
 } from '../../component/editor/recovery-storage';
 import type { RecoverySnapshot } from '../../component/editor/recovery-format';
 import { readArticle } from '../../request/article';
@@ -41,7 +43,9 @@ export function useEditorRecovery(options: {
 	const selected = ref<RecoverySnapshot | null>(null);
 	const pending = ref<RecoverySnapshot | null>(null);
 	const busy = ref(false);
-	const error = ref('');
+	const error = ref<Error | null>(null);
+	const readError = ref('');
+	const readAttempt = ref(0);
 	const message = ref('');
 	const issues = ref<string[]>([]);
 	const savedAt = ref('');
@@ -224,7 +228,7 @@ export function useEditorRecovery(options: {
 			if (isCurrent()) {
 				durableState.value = state;
 				savedAt.value = snapshot.savedAt;
-				error.value = '';
+				error.value = null;
 			}
 		});
 		writes = operation.catch(() => {
@@ -236,45 +240,66 @@ export function useEditorRecovery(options: {
 			if (isCurrent()) {
 				error.value =
 					failure instanceof Error
-						? failure.message
-						: '本机快照保存失败，请下载正文备份。';
+						? failure
+						: new Error('本机快照保存失败，请下载正文备份。');
 			}
 			return false;
 		}
 	}
 	watch(
-		() => {
-			return [options.context(), options.viewable()];
-		},
-		async () => {
+		[options.context, options.viewable, readAttempt],
+		async ([context, viewable], [previousContext, previouslyViewable]) => {
 			const current = ++epoch;
+			const isCurrent = () => {
+				return (
+					!disposed &&
+					current === epoch &&
+					context === options.context() &&
+					options.viewable()
+				);
+			};
 			ready.value = false;
 			candidates.value = [];
 			selected.value = null;
+			pending.value = null;
+			issues.value = [];
+			if (context !== previousContext || viewable !== previouslyViewable) {
+				readError.value = '';
+			}
 			clearTimers();
 			// A failed detail request leaves the local candidates readable: the snapshot
 			// is the only remaining copy of the text, so it must stay reachable.
-			if (!options.viewable()) {
+			if (!viewable) {
+				return;
+			}
+			// Let the route loader set its loading state before opening IndexedDB.
+			await nextTick();
+			if (!isCurrent()) {
 				return;
 			}
 			try {
 				live.clear();
 				presence?.postMessage({ sessionId, probe: true });
 				const [result] = await Promise.all([
-					listRecovery(),
+					listRecovery(context),
 					presence
 						? new Promise<void>((resolve) => {
 								setTimeout(resolve, 100);
 							})
 						: Promise.resolve(),
 				]);
-				if (disposed || current !== epoch) {
+				if (!isCurrent()) {
 					return;
+				}
+				readError.value = '';
+				if (error.value && error.value instanceof RecoveryStorageOpenError) {
+					error.value = null;
+					// A checkpoint that could not open the database can now be attempted again.
+					capturedState = undefined;
 				}
 				issues.value = result.issues;
 				candidates.value = result.snapshots.filter((snapshot) => {
 					return (
-						snapshot.documentKey === options.context() &&
 						snapshot.dirty &&
 						!snapshot.resolvedAt &&
 						snapshot.sessionId !== sessionId &&
@@ -282,12 +307,12 @@ export function useEditorRecovery(options: {
 					);
 				});
 			} catch (failure) {
-				if (!disposed && current === epoch) {
-					error.value =
+				if (isCurrent()) {
+					readError.value =
 						failure instanceof Error ? failure.message : '无法读取本机恢复快照。';
 				}
 			} finally {
-				if (!disposed && current === epoch) {
+				if (isCurrent()) {
 					ready.value = true;
 				}
 			}
@@ -329,7 +354,7 @@ export function useEditorRecovery(options: {
 				selected.value = null;
 			}
 		} catch {
-			error.value = '未能删除本机快照，原快照仍保留。';
+			error.value = new Error('未能删除本机快照，原快照仍保留。');
 		} finally {
 			busy.value = false;
 		}
@@ -498,7 +523,9 @@ export function useEditorRecovery(options: {
 			});
 		} catch (failure) {
 			error.value =
-				failure instanceof Error ? failure.message : '本机内容未能恢复，当前输入已保留。';
+				failure instanceof Error
+					? failure
+					: new Error('本机内容未能恢复，当前输入已保留。');
 		} finally {
 			busy.value = false;
 		}
@@ -508,7 +535,7 @@ export function useEditorRecovery(options: {
 			downloadBodyBackup(draft.titles[options.kind()], draft.drafts[options.kind()]);
 			message.value = '已发起正文 HTML 备份下载；不包含本地图片文件，临时图片可能无法显示。';
 		} catch {
-			error.value = '正文备份下载失败，请重试或使用手动复制正文。';
+			error.value = new Error('正文备份下载失败，请重试或使用手动复制正文。');
 		}
 	}
 	// A snapshot is a full copy of the text, so it can be saved before it is restored
@@ -521,7 +548,7 @@ export function useEditorRecovery(options: {
 			);
 			message.value = '已发起这份本机快照的正文 HTML 下载；不包含本地图片文件。';
 		} catch {
-			error.value = '这份本机快照的正文备份下载失败，请重试恢复或手动复制正文。';
+			error.value = new Error('这份本机快照的正文备份下载失败，请重试恢复或手动复制正文。');
 		}
 	}
 	const viewOnly = computed(() => {
@@ -550,10 +577,18 @@ export function useEditorRecovery(options: {
 		selected,
 		pending,
 		busy,
-		error,
+		readError,
+		error: computed(() => {
+			return readError.value || error.value?.message || '';
+		}),
 		message,
 		issues,
 		savedAt,
+		retryRead: () => {
+			if (options.viewable() && ready.value && readError.value) {
+				readAttempt.value++;
+			}
+		},
 		flush,
 		discard,
 		restore,

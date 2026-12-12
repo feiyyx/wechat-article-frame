@@ -7,9 +7,9 @@ import {
 } from '@jest/globals';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { createMemoryHistory } from 'vue-router';
-import { IDBObjectStore } from 'fake-indexeddb';
+import { IDBDatabase, IDBIndex, IDBObjectStore } from 'fake-indexeddb';
 import App from '../src/app';
 import { createAppRouter } from '../src/router';
 import { useEditorDraftStore } from '../src/store/editor.store';
@@ -164,6 +164,7 @@ async function open(path = '/editor?kind=article') {
 	};
 }
 async function openRecovery(document?: DraftDocument) {
+	const context = ref(document ? `article-draft:${document.id}` : 'new:article');
 	const pinia = createPinia();
 	const draft = useEditorDraftStore(pinia);
 	if (document) {
@@ -178,7 +179,7 @@ async function openRecovery(document?: DraftDocument) {
 							return 'article';
 						},
 						context: () => {
-							return document ? `article-draft:${document.id}` : 'new:article';
+							return context.value;
 						},
 						viewable: () => {
 							return true;
@@ -197,30 +198,44 @@ async function openRecovery(document?: DraftDocument) {
 	);
 	wrapper = view;
 	await settle();
-	return { draft, images: useImageStore(pinia), recovery: view.vm.recovery };
+	return {
+		context,
+		draft,
+		images: useImageStore(pinia),
+		recovery: view.vm.recovery,
+	};
 }
 async function restore(view: VueWrapper) {
 	await view.get('[data-action="restore-recovery"]').trigger('click');
 	await view.get('[data-action="confirm-recovery"]').trigger('click');
 	await settle();
 }
-async function rawWrite(record: unknown) {
-	await new Promise<void>((resolve, reject) => {
-		const opening = indexedDB.open(recoveryDatabase, 1);
+function openRawRecovery(version?: number): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const opening = indexedDB.open(recoveryDatabase, version);
 		opening.onupgradeneeded = () => {
 			opening.result.createObjectStore('snapshots', { keyPath: 'id' });
 		};
 		opening.onsuccess = () => {
-			const transaction = opening.result.transaction('snapshots', 'readwrite');
-			transaction.objectStore('snapshots').put(record);
-			transaction.oncomplete = () => {
-				opening.result.close();
-				resolve();
-			};
-			transaction.onabort = () => {
-				opening.result.close();
-				reject(transaction.error);
-			};
+			resolve(opening.result);
+		};
+		opening.onerror = () => {
+			reject(opening.error);
+		};
+	});
+}
+function rawWrite(database: IDBDatabase, ...records: unknown[]): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction('snapshots', 'readwrite');
+		const store = transaction.objectStore('snapshots');
+		for (const record of records) {
+			store.put(record);
+		}
+		transaction.oncomplete = () => {
+			resolve();
+		};
+		transaction.onabort = () => {
+			reject(transaction.error);
 		};
 	});
 }
@@ -236,12 +251,363 @@ test('IndexedDB persists independent document/session records and retains malfor
 		id: `${peerSession}:article:1`,
 		editable: { ...other.editable, content: '<p>另一标签页</p>' },
 	});
-	await rawWrite({ ...snapshot(), id: 'unsupported', formatVersion: 99 });
+	const database = await openRawRecovery();
+	try {
+		await rawWrite(database, { ...snapshot(), id: 'unsupported', formatVersion: 99 });
+	} finally {
+		database.close();
+	}
 	const result = await listRecovery();
 	expect(result.snapshots).toHaveLength(3);
 	expect(result.issues).toHaveLength(1);
 	expect((await listRecovery()).issues).toHaveLength(1);
 });
+
+test('v1 upgrades in place with a non-unique document index, preserving pending Files and malformed records', async () => {
+	const first = snapshot('article');
+	const other = { ...snapshot(), id: `${previousSession}:article:1` };
+	const peerSession = '00000000-0000-4000-8000-000000000902';
+	const peer = {
+		...first,
+		id: `${peerSession}:article:0`,
+		sessionId: peerSession,
+		savedAt: '2026-10-12T02:00:00.000Z',
+	};
+	const image = new File([new Uint8Array([137, 0, 255, 13])], '旧库待传.png', {
+		type: 'image/png',
+		lastModified: 12345,
+	});
+	const src = 'blob:http://localhost/v1-pending';
+	first.editable.content = `<p>旧库正文<img src="${src}"></p>`;
+	first.pendingImages = [
+		{
+			id: recoveredImageId,
+			src,
+			name: image.name,
+			lossless: true,
+			blob: image,
+		},
+	];
+	const legacy = await openRawRecovery(1);
+	try {
+		expect(legacy.transaction('snapshots').objectStore('snapshots').indexNames).toHaveLength(0);
+		await rawWrite(
+			legacy,
+			peer,
+			first,
+			other,
+			{ id: 'bad-current-document', documentKey: first.documentKey },
+			{ id: 'bad-other-document', documentKey: 'new:article' },
+			{ id: 'bad-without-document-key', documentKey: null },
+		);
+	} finally {
+		legacy.close();
+	}
+
+	const result = await listRecovery(first.documentKey);
+	expect(
+		result.snapshots.map(({ id }) => {
+			return id;
+		}),
+	).toEqual([peer.id, first.id]);
+	expect(result.issues).toHaveLength(1);
+	const migrated = result.snapshots[1]!;
+	expect(migrated.editable.content).toBe(first.editable.content);
+	const pending = migrated.pendingImages![0]!;
+	expect(pending).toMatchObject({
+		id: recoveredImageId,
+		src,
+		name: image.name,
+		lossless: true,
+	});
+	expect(pending.blob).toBeInstanceOf(File);
+	expect((pending.blob as File).lastModified).toBe(12345);
+	expect(await blobBytes(pending.blob)).toEqual([137, 0, 255, 13]);
+	expect(
+		(await listRecovery('new:article')).snapshots.map(({ id }) => {
+			return id;
+		}),
+	).toEqual([other.id]);
+	const diagnostics = await listRecovery();
+	expect(diagnostics.snapshots).toHaveLength(3);
+	expect(diagnostics.issues).toHaveLength(3);
+
+	const upgraded = await openRawRecovery();
+	try {
+		expect(upgraded.version).toBe(2);
+		const index = upgraded
+			.transaction('snapshots')
+			.objectStore('snapshots')
+			.index('documentKey');
+		expect(index.keyPath).toBe('documentKey');
+		expect(index.unique).toBe(false);
+	} finally {
+		upgraded.close();
+	}
+});
+
+test('an index backfill lasting more than three seconds completes before the read deadline starts', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const original = snapshot('article');
+	const legacy = await openRawRecovery(1);
+	try {
+		await rawWrite(legacy, original);
+	} finally {
+		legacy.close();
+	}
+	const createIndex = IDBObjectStore.prototype.createIndex;
+	const backfill = jest
+		.spyOn(IDBObjectStore.prototype, 'createIndex')
+		.mockImplementationOnce(function (this: IDBObjectStore, name, keyPath, options) {
+			const index = createIndex.call(this, name, keyPath, options);
+			jest.advanceTimersByTime(6000);
+			return index;
+		});
+	const getAll = IDBIndex.prototype.getAll;
+	const read = jest.spyOn(IDBIndex.prototype, 'getAll').mockImplementationOnce(function (
+		this: IDBIndex,
+		key,
+		count,
+	) {
+		const request = getAll.call(this, key, count);
+		jest.advanceTimersByTime(2999);
+		return request;
+	});
+	const result = await listRecovery(original.documentKey);
+	expect(backfill.mock.calls).toHaveLength(1);
+	expect(read.mock.calls).toEqual([[original.documentKey]]);
+	expect(result.snapshots).toEqual([{ ...original, pendingImages: [] }]);
+});
+
+test('the editor reads the current document through the index and only reports corruption for that document', async () => {
+	const current = snapshot('article');
+	const other = { ...snapshot(), id: `${previousSession}:article:1` };
+	const database = await openRawRecovery(1);
+	try {
+		await rawWrite(database, current, other, {
+			id: 'bad-other-document',
+			documentKey: 'new:article',
+		});
+	} finally {
+		database.close();
+	}
+	const indexGetAll = jest.spyOn(IDBIndex.prototype, 'getAll');
+	const storeGetAll = jest.spyOn(IDBObjectStore.prototype, 'getAll');
+	const { view } = await open(`/editor?id=${articleId}`);
+	expect(indexGetAll.mock.calls).toEqual([[current.documentKey]]);
+	expect(storeGetAll.mock.calls).toHaveLength(0);
+	expect(
+		view.findAll('[data-recovery-id]').map((entry) => {
+			return entry.attributes('data-recovery-id');
+		}),
+	).toEqual([current.id]);
+	expect(view.text()).not.toContain('快照损坏');
+});
+
+test.each([null, 'article'] as const)(
+	'a blocked upgrade opening %s asks the user to save the old tab and leaves v1 usable until retry',
+	async (target) => {
+		jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+		const legacy = await openRawRecovery(1);
+		const original = snapshot(target);
+		const openDatabase = jest.spyOn(indexedDB, 'open');
+		const instruction = '请先保存旧页中的编辑，再关闭旧页并重试。';
+		let view: VueWrapper;
+		try {
+			await rawWrite(legacy, original);
+			const editor = await open(target ? `/editor?id=${articleId}&kind=article` : undefined);
+			view = editor.view;
+			if (target) {
+				expect(editor.draft.article.document?.id).toBe(articleId);
+			}
+			expect(openDatabase.mock.calls).toEqual([[recoveryDatabase, 2]]);
+			expect(view.text()).toContain(instruction);
+			await view.get('[data-action="retry-local-recovery-read"]').trigger('click');
+			await settle();
+			expect(openDatabase.mock.calls).toEqual([[recoveryDatabase, 2]]);
+			expect(view.text()).toContain(instruction);
+			await view.get('[data-action="retry-local-backup"]').trigger('click');
+			await jest.advanceTimersByTimeAsync(3000);
+			await settle();
+			expect(view.text()).toContain(instruction);
+			const edited = {
+				...original,
+				editable: { ...original.editable, name: '关闭旧页前保存' },
+			};
+			await rawWrite(legacy, edited);
+		} finally {
+			legacy.close();
+		}
+		const stillV1 = await openRawRecovery(1);
+		stillV1.close();
+		await view.get('[data-action="retry-local-recovery-read"]').trigger('click');
+		await settle();
+		expect(view.get(`[data-recovery-id="${original.id}"]`).text()).toContain('关闭旧页前保存');
+		expect(view.find('[data-action="retry-local-recovery-read"]').exists()).toBe(false);
+		expect(view.text()).not.toContain(instruction);
+		expect(view.text()).not.toContain('本机恢复存储操作超时');
+		await jest.advanceTimersByTimeAsync(1000);
+		await settle();
+		expect(view.find('[data-testid="local-snapshot-time"]').exists()).toBe(true);
+	},
+);
+
+test('a failed indexed read allows server autosave and local backups while a candidate found on retry pauses autosave', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const original = snapshot('article-draft');
+	const other = { ...snapshot('article'), id: `${previousSession}:article:1` };
+	jest.mocked(saveDraft).mockImplementationOnce(async (input, previous) => {
+		return { ...working(), ...input, revision: (previous?.revision ?? 0) + 1 };
+	});
+	await writeRecovery(original);
+	await writeRecovery(other);
+	const failedQuery = jest.spyOn(IDBIndex.prototype, 'getAll').mockImplementation(() => {
+		throw new DOMException('Read failed', 'UnknownError');
+	});
+	const { view, draft } = await open(`/editor?draftId=${draftId}`);
+	expect(view.text()).toContain('本机恢复存储不可用');
+	expect(view.findAll('[data-recovery-id]')).toHaveLength(0);
+
+	draft.update('article', '<p>读取失败后的新输入</p>');
+	await view.get('[data-action="retry-local-backup"]').trigger('click');
+	await settle();
+	expect(view.find('[data-testid="local-snapshot-time"]').exists()).toBe(true);
+	expect(view.text()).toContain('本机恢复存储不可用');
+	await jest.advanceTimersByTimeAsync(30000);
+	await settle();
+	expect(saveDraft).toHaveBeenCalledTimes(1);
+	expect(saveDraft).toHaveBeenCalledWith(
+		expect.objectContaining({ content: '<p>读取失败后的新输入</p>' }),
+		expect.objectContaining({ id: draftId, revision: 1 }),
+		false,
+	);
+	expect(draft.workingDraft.document?.revision).toBe(2);
+
+	draft.update('article', '<p>重试读取前的新输入</p>');
+	failedQuery.mockRestore();
+	const query = jest.spyOn(IDBIndex.prototype, 'getAll');
+	const put = jest.spyOn(IDBObjectStore.prototype, 'put');
+	await view.get('[data-action="retry-local-recovery-read"]').trigger('click');
+	await settle();
+	expect(query.mock.calls).toEqual([[original.documentKey]]);
+	expect(put).not.toHaveBeenCalled();
+	expect(view.find('[data-action="retry-local-recovery-read"]').exists()).toBe(false);
+	expect(view.text()).not.toContain('本机恢复存储不可用');
+	expect(
+		view.findAll('[data-recovery-id]').map((entry) => {
+			return entry.attributes('data-recovery-id');
+		}),
+	).toEqual([original.id]);
+	expect(draft.drafts.article).toBe('<p>重试读取前的新输入</p>');
+
+	await jest.advanceTimersByTimeAsync(30000);
+	await settle();
+	expect(saveDraft).toHaveBeenCalledTimes(1);
+	const { snapshots } = await listRecovery(original.documentKey);
+	expect(
+		snapshots.find(({ id }) => {
+			return id === original.id;
+		}),
+	).toEqual({ ...original, pendingImages: [] });
+});
+
+test('an existing server draft still autosaves in a browser without IndexedDB', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	Reflect.deleteProperty(globalThis, 'indexedDB');
+	const content = '<p>浏览器没有本机存储时的修改</p>';
+	jest.mocked(saveDraft).mockResolvedValueOnce({ ...working(), content, revision: 2 });
+	const { view, draft } = await open(`/editor?draftId=${draftId}`);
+	expect(view.text()).toContain('浏览器不支持 IndexedDB，本机恢复快照不可用。');
+	draft.update('article', content);
+	await jest.advanceTimersByTimeAsync(30000);
+	await settle();
+	expect(saveDraft).toHaveBeenCalledTimes(1);
+	expect(draft.workingDraft.document).toMatchObject({ content, revision: 2 });
+	expect(view.find('[data-testid="local-snapshot-time"]').exists()).toBe(false);
+});
+
+test('an open completing after the operation times out closes its connection without querying', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const original = snapshot();
+	await writeRecovery(original);
+	const openDatabase = indexedDB.open.bind(indexedDB);
+	jest.spyOn(indexedDB, 'open').mockImplementationOnce((name, version) => {
+		const request = openDatabase(name, version);
+		request.addEventListener('success', () => {
+			jest.advanceTimersByTime(3000);
+		});
+		return request;
+	});
+	const close = jest.spyOn(IDBDatabase.prototype, 'close');
+	const query = jest.spyOn(IDBIndex.prototype, 'getAll');
+	await expect(listRecovery(original.documentKey)).rejects.toThrow('存储操作超时');
+	expect(close).toHaveBeenCalledTimes(1);
+	expect(query).not.toHaveBeenCalled();
+	expect((await listRecovery(original.documentKey)).snapshots[0]?.id).toBe(original.id);
+});
+
+test('an active write that exceeds the timeout aborts without replacing the saved record', async () => {
+	jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+	const original = snapshot();
+	await writeRecovery(original);
+	const put = IDBObjectStore.prototype.put;
+	jest.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (
+		this: IDBObjectStore,
+		value,
+		key,
+	) {
+		const request = put.call(this, value, key);
+		jest.advanceTimersByTime(3000);
+		return request;
+	});
+	await expect(
+		writeRecovery({ ...original, editable: { ...original.editable, name: '逾时的新内容' } }),
+	).rejects.toThrow('存储操作超时');
+	expect((await listRecovery(original.documentKey)).snapshots[0]?.editable.name).toBe(
+		original.editable.name,
+	);
+});
+
+test.each(['success', 'failure'] as const)(
+	'a stale indexed query ending in %s leaves the newer document state intact',
+	async (outcome) => {
+		const { context, recovery } = await openRecovery();
+		const stale = snapshot('article');
+		const current = snapshot('article-draft');
+		const currentIssues = ['当前文档的损坏记录'];
+		let finishStale!: () => void;
+		const reads = jest
+			.spyOn(recoveryStorage, 'listRecovery')
+			.mockImplementationOnce(() => {
+				return new Promise((resolve, reject) => {
+					finishStale = () => {
+						if (outcome === 'success') {
+							resolve({ snapshots: [stale], issues: ['旧文档的损坏记录'] });
+						} else {
+							reject(new Error('旧文档读取失败'));
+						}
+					};
+				});
+			})
+			.mockResolvedValueOnce({ snapshots: [current], issues: currentIssues });
+		context.value = stale.documentKey;
+		await settle();
+		expect(recovery.ready.value).toBe(false);
+		context.value = current.documentKey;
+		await settle();
+		expect(recovery.ready.value).toBe(true);
+		finishStale();
+		await settle();
+		expect(reads.mock.calls).toEqual([[stale.documentKey], [current.documentKey]]);
+		expect(
+			recovery.candidates.value.map(({ id }) => {
+				return id;
+			}),
+		).toEqual([current.id]);
+		expect(recovery.issues.value).toEqual(currentIssues);
+		expect(recovery.error.value).toBe('');
+	},
+);
 
 test('a successful put request followed by transaction abort is a failed snapshot and retains previous bytes', async () => {
 	const original = snapshot();
@@ -917,7 +1283,7 @@ test('IndexedDB snapshots clone File bytes and stable image manifests instead of
 	expect(await blobBytes(persisted)).toEqual(bytes);
 });
 
-test('restoring a pending image recreates its preview URL and checkpoints the original bytes before resolving the old snapshot', async () => {
+test('restoring a v1 pending image recreates its preview URL and checkpoints the original bytes before resolving the old snapshot', async () => {
 	imageUrls();
 	const file = new File([new Uint8Array([137, 0, 255, 13])], '待上传.png', { type: 'image/png' });
 	const record = snapshot();
@@ -931,7 +1297,12 @@ test('restoring a pending image recreates its preview URL and checkpoints the or
 			blob: file,
 		},
 	];
-	await writeRecovery(record);
+	const legacy = await openRawRecovery(1);
+	try {
+		await rawWrite(legacy, record);
+	} finally {
+		legacy.close();
+	}
 	const { view, draft, images } = await open();
 	await restore(view);
 	expect(draft.drafts.article).toContain('尚未上传的正文');
