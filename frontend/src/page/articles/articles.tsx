@@ -1,3 +1,4 @@
+import DeliveryProof from '../../component/editor/delivery-proof';
 import {
 	defineComponent,
 	nextTick,
@@ -627,6 +628,11 @@ export default defineComponent({
 													)}
 												</time>
 											</p>
+											<DeliveryProof
+												key={`proof:${page.preview.document.value.id}`}
+												source="服务器已保存文章"
+												input={page.preview.document.value}
+											/>
 											<PhonePreview
 												key={page.preview.document.value.id}
 												html={page.preview.document.value.content}

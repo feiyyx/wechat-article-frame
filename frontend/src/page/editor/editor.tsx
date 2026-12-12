@@ -1,3 +1,4 @@
+import DeliveryProof from '../../component/editor/delivery-proof';
 import {
 	defineComponent,
 	nextTick,
@@ -230,6 +231,16 @@ export default defineComponent({
 							);
 						})}
 					</nav>
+					{page.kind.value === 'article' &&
+						!page.loading.value &&
+						!page.loadError.value &&
+						!page.pendingLoad.value && (
+						<DeliveryProof
+							key={`${page.kind.value}:${page.draft.article.generation}`}
+							source="当前编辑稿（含未保存修改）"
+							input={{ content: page.html.value, ...page.metadata.value }}
+						/>
+					)}
 					{page.pendingLoad.value && (
 						<section
 							class="editor-load-confirm"
@@ -539,6 +550,23 @@ export default defineComponent({
 																		'previewDate',
 																		event,
 																	);
+																}}
+															/>
+														</label>
+														<label>
+															摘要
+															<textarea
+																name="article-summary"
+																maxlength="2000"
+																value={page.metadata.value.summary}
+																onInput={(event) => {
+																	if (
+																		event.target instanceof
+																		HTMLTextAreaElement
+																	) {
+																		page.metadata.value.summary =
+																			event.target.value;
+																	}
 																}}
 															/>
 														</label>

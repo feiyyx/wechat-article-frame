@@ -1,3 +1,4 @@
+import DeliveryProof from '../../component/editor/delivery-proof';
 import {
 	defineComponent,
 	nextTick,
@@ -486,6 +487,11 @@ export default defineComponent({
 													document.deletedAt || document.updatedAt,
 												)}
 											</p>
+											<DeliveryProof
+												key={`proof:${document.id}`}
+												source="服务器已保存草稿"
+												input={document}
+											/>
 											<PhonePreview
 												key={document.id}
 												html={document.content}
