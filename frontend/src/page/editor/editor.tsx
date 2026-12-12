@@ -7,6 +7,7 @@ import {
 } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useCopySession } from '../../component/editor/article-copy.store';
+import EditorOutline from '../../component/editor/editor-outline';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
@@ -421,6 +422,11 @@ export default defineComponent({
 							)}
 							{page.loadError.value && (
 								<UiNotice tone="error" message={page.loadError.value} />
+							)}
+							{page.kind.value === 'article' &&
+								!page.loadError.value &&
+								!page.loading.value && (
+								<EditorOutline editor={page.application.editor.value} />
 							)}
 							<RichTextEditor
 								copySession={copySession}

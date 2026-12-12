@@ -1,0 +1,57 @@
+.editor-outline {
+	margin: 12px 0;
+	border: 1px solid #d6e2d9;
+	border-radius: 10px;
+	background: #fff;
+	color: #244c3b;
+	font-size: 14px;
+	summary {
+		cursor: pointer;
+		padding: 11px 14px;
+		font-weight: 600;
+	}
+	nav {
+		max-height: min(32vh, 300px);
+		overflow: auto;
+		padding: 0 10px 8px;
+	}
+	p {
+		margin: 8px;
+		color: #52695f;
+	}
+	.outline-entry {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	button {
+		background: none;
+		border: none;
+		cursor: pointer;
+		color: inherit;
+		text-align: start;
+		font: inherit;
+		padding: 7px;
+		border-radius: 5px;
+		overflow-wrap: anywhere;
+		&:first-child {
+			flex: 1;
+			min-width: 0;
+		}
+		&:hover,
+		&[aria-current] {
+			background: #e7f4ea;
+			color: #105b41;
+		}
+		&:focus-visible {
+			outline: 2px solid #176b50;
+			outline-offset: -2px;
+		}
+		small {
+			display: inline-block;
+			margin-right: 8px;
+			color: #587367;
+			font-size: 11px;
+		}
+	}
+}
