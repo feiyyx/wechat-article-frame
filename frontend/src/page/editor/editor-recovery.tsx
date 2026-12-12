@@ -48,6 +48,15 @@ export default defineComponent({
 								</p>
 							)}
 							<div class="editor-page-actions">
+								{state.readError.value && (
+									<UiButton
+										data-action="retry-local-recovery-read"
+										loading={!state.ready.value}
+										onClick={state.retryRead}
+									>
+										重试读取本机快照
+									</UiButton>
+								)}
 								<UiButton
 									data-action="retry-local-backup"
 									disabled={state.busy.value}

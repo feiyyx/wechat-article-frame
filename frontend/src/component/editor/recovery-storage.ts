@@ -2,23 +2,34 @@ import type { RecoverySnapshot } from './recovery-format';
 
 export const recoveryDatabase = 'wechat-article-frame-recovery';
 const storeName = 'snapshots';
+const documentKeyIndex = 'documentKey';
+const blockedUpgradeMessage =
+	'本机恢复存储升级被旧版标签页阻塞。请先保存旧页中的编辑，再关闭旧页并重试。';
+const blockedOpens = new WeakMap<IDBFactory, IDBOpenDBRequest>();
+
+export class RecoveryStorageOpenError extends Error {}
 
 async function transact<T>(
 	mode: IDBTransactionMode,
 	operation: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
 	if (typeof indexedDB === 'undefined') {
-		throw new Error('浏览器不支持 IndexedDB，本机恢复快照不可用。');
+		throw new RecoveryStorageOpenError('浏览器不支持 IndexedDB，本机恢复快照不可用。');
+	}
+	const factory = indexedDB;
+	if (blockedOpens.has(factory)) {
+		throw new RecoveryStorageOpenError(blockedUpgradeMessage);
 	}
 	return new Promise((resolve, reject) => {
 		let database: IDBDatabase | undefined;
 		let transaction: IDBTransaction | undefined;
-		let expired = false;
-		function fail() {
-			if (expired) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let finished = false;
+		function fail(error: Error) {
+			if (finished) {
 				return;
 			}
-			expired = true;
+			finished = true;
 			clearTimeout(timer);
 			try {
 				transaction?.abort();
@@ -26,49 +37,93 @@ async function transact<T>(
 				/* The transaction may already have completed. */
 			}
 			database?.close();
-			reject(new Error('本机恢复存储不可用或空间不足，请手动保存服务器草稿或下载正文备份。'));
+			reject(error);
 		}
-		const timer = setTimeout(() => {
-			transaction?.abort();
-			fail();
-		}, 3000);
+		function storageError(message: string) {
+			return database ? new Error(message) : new RecoveryStorageOpenError(message);
+		}
+		function unavailable() {
+			const message =
+				mode === 'readonly'
+					? '本机恢复存储不可用，请重试读取本机快照。'
+					: '本机恢复存储不可用或空间不足，请手动保存服务器草稿或下载正文备份。';
+			fail(storageError(message));
+		}
+		function startTimeout() {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				const message =
+					!database && blockedOpens.has(factory)
+						? blockedUpgradeMessage
+						: '本机恢复存储操作超时，请重试或下载正文备份。';
+				fail(storageError(message));
+			}, 3000);
+		}
+		startTimeout();
 		let opening: IDBOpenDBRequest;
 		try {
-			opening = indexedDB.open(recoveryDatabase, 1);
+			opening = factory.open(recoveryDatabase, 2);
 		} catch {
-			fail();
+			unavailable();
 			return;
 		}
-		opening.onupgradeneeded = () => {
-			if (!opening.result.objectStoreNames.contains(storeName)) {
-				opening.result.createObjectStore(storeName, { keyPath: 'id' });
+		function clearBlockedOpen() {
+			if (blockedOpens.get(factory) === opening) {
+				blockedOpens.delete(factory);
 			}
+		}
+		opening.onupgradeneeded = () => {
+			clearBlockedOpen();
+			const upgrade = opening.transaction!;
+			// A blocked or timed-out open can still reach this callback after it fails.
+			if (finished) {
+				upgrade.abort();
+				return;
+			}
+			// Backfilling the index can outlast the ordinary open and transaction timeouts.
+			clearTimeout(timer);
+			const db = opening.result;
+			const store = db.objectStoreNames.contains(storeName)
+				? upgrade.objectStore(storeName)
+				: db.createObjectStore(storeName, { keyPath: 'id' });
+			store.createIndex(documentKeyIndex, 'documentKey', { unique: false });
 		};
-		opening.onerror = fail;
-		opening.onblocked = fail;
+		opening.onerror = () => {
+			clearBlockedOpen();
+			unavailable();
+		};
+		opening.onblocked = () => {
+			// IndexedDB keeps this request queued even after the caller sees an error.
+			blockedOpens.set(factory, opening);
+			fail(new RecoveryStorageOpenError(blockedUpgradeMessage));
+		};
 		opening.onsuccess = () => {
+			clearBlockedOpen();
 			database = opening.result;
-			if (expired) {
+			if (finished) {
 				database.close();
 				return;
 			}
 			database.onversionchange = () => {
 				database?.close();
 			};
+			startTimeout();
 			try {
 				transaction = database.transaction(storeName, mode, { durability: 'strict' });
 				const request = operation(transaction.objectStore(storeName));
-				transaction.onabort = fail;
-				transaction.onerror = fail;
+				transaction.onabort = unavailable;
+				transaction.onerror = unavailable;
 				transaction.oncomplete = () => {
+					if (finished) {
+						return;
+					}
+					finished = true;
 					clearTimeout(timer);
 					database?.close();
-					if (!expired) {
-						resolve(request.result);
-					}
+					resolve(request.result);
 				};
 			} catch {
-				fail();
+				unavailable();
 			}
 		};
 	});
@@ -80,10 +135,14 @@ export async function writeRecovery(snapshot: RecoverySnapshot): Promise<void> {
 		return store.put(valid);
 	});
 }
-export async function listRecovery(): Promise<{ snapshots: RecoverySnapshot[]; issues: string[] }> {
+export async function listRecovery(
+	documentKey?: string,
+): Promise<{ snapshots: RecoverySnapshot[]; issues: string[] }> {
 	const { parseRecovery } = await import('./recovery-format');
 	const records: unknown[] = await transact('readonly', (store) => {
-		return store.getAll();
+		return documentKey === undefined
+			? store.getAll()
+			: store.index(documentKeyIndex).getAll(documentKey);
 	});
 	const snapshots: RecoverySnapshot[] = [];
 	const issues: string[] = [];
