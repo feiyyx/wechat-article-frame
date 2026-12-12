@@ -26,3 +26,27 @@ test('W05 resolves repeated text in the second same-name chapter and rejects a s
 	editor.children[1]!.textContent = '新文字';
 	expect(correspondingBlock(preview, editor, preview.lastElementChild!)).toBeUndefined();
 });
+
+test('W06 swaps adjacent peers as complete sections while preserving actual image nodes', async () => {
+	const { planSectionMove } = await import('../src/component/editor/section-move');
+	const root = document.createElement('div');
+	root.innerHTML =
+		'<h1>卷</h1><h2>一</h2><h3>子</h3><p><img src="x"></p><table><tbody><tr><td>格</td></tr></tbody></table><h2>二</h2><ol><li>条</li></ol><h1>末</h1>';
+	const original = root.innerHTML;
+	const image = root.querySelector('img');
+	const first = root.children[1] as HTMLElement;
+	expect(() => {
+		return planSectionMove(root, first, -1);
+	}).toThrow('同级');
+	const plan = planSectionMove(root, first, 1);
+	expect(plan.summary).toContain('1 处配图');
+	plan.apply();
+	expect(root.textContent).toBe('卷二条一子格末');
+	expect(root.querySelector('img')).toBe(image);
+	planSectionMove(root, first, -1).apply();
+	expect(root.innerHTML).toBe(original);
+	root.innerHTML = '<h2>一</h2><section><h2>二</h2></section>';
+	expect(() => {
+		return planSectionMove(root, root.children[0] as HTMLElement, 1);
+	}).toThrow('嵌套');
+});
