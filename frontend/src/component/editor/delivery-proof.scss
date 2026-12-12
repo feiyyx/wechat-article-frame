@@ -137,3 +137,31 @@
 	outline: 2px solid #176b50;
 	outline-offset: 2px;
 }
+.social-draft {
+	margin: 14px 0 4px;
+	border-block: 1px solid #dae6dd;
+	padding: 10px 0;
+	summary {
+		cursor: pointer;
+		color: #176b50;
+		font-weight: 600;
+	}
+	p {
+		line-height: 1.6;
+	}
+	select,
+	textarea {
+		display: block;
+		margin: 8px 0;
+		max-width: 100%;
+		border: 1px solid #cfdfd4;
+		background: white;
+		border-radius: 6px;
+		padding: 8px;
+		font: inherit;
+	}
+	textarea {
+		width: 100%;
+		resize: vertical;
+	}
+}

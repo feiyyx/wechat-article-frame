@@ -1,3 +1,4 @@
+import SocialDraft from './social-draft';
 import ColumnChecks from './column-checks';
 import DeliveryHistory from './delivery-history';
 import {
@@ -153,6 +154,7 @@ export default defineComponent({
 								) : (
 									<p>请先保存为文章，再标记交稿。</p>
 								))}
+							<SocialDraft proof={current} stale={stale.value} />
 							<ColumnChecks proof={current} stale={stale.value} />
 							<h3>正文复制效果</h3>
 							<div
