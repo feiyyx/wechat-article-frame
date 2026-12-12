@@ -4,6 +4,9 @@ import {
 	onUnmounted,
 	ref,
 } from 'vue';
+import { useRouter } from 'vue-router';
+import { recentEdit } from '../../store/recent-edit';
+import { useEditorDraftStore } from '../../store/editor.store';
 import { useWorkspaceStore } from '../../store/workspace.store';
 import { requestHealth } from '../../request/health';
 import { navigation } from '../../router/navigation';
@@ -28,6 +31,27 @@ const quickLinks = navigation
 
 export function useHomePage() {
 	const workspace = useWorkspaceStore();
+	const router = useRouter();
+	const editor = useEditorDraftStore();
+	const recent = recentEdit();
+	const current = recent?.draft ? editor.workingDraft.document : editor.article.document;
+	const recentName = recent && current?.id === recent.id ? current.name : '';
+	const recentDeleted =
+		recent &&
+		current?.id === recent.id &&
+		(recent.draft ? editor.workingDraft.deleted : editor.article.deleted);
+	function startNew() {
+		if (
+			editor.writing() ||
+			(editor.hasUnsavedEditing() &&
+				!window.confirm('当前还有未保存的修改。确认放弃这些修改并新建文章？'))
+		) {
+			return;
+		}
+		editor.newArticle();
+		void router.push({ path: '/editor', query: { kind: 'article' } });
+	}
+
 	const nameLength = computed(() => {
 		return Array.from(workspace.name).length;
 	});
@@ -96,6 +120,10 @@ export function useHomePage() {
 	}
 
 	return {
+		recent: recentDeleted ? null : recent,
+		recentName,
+		startNew,
+		editor,
 		workspace,
 		nameLength,
 		updateName,

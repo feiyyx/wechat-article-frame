@@ -754,3 +754,17 @@ test('the bottom-bar failure stays visible and single in the split preview layou
 		window.localStorage.clear();
 	}
 });
+
+test('W01 reading a different saved preview cannot replace the last explicitly edited draft', async () => {
+	drafts.set(draftId, working({ name: '草稿 B' }));
+	const { router, view } = await open(`/editor?draftId=${draftId}`);
+	await router.push(`/preview/${articleId}`);
+	await flushPromises();
+	await router.push('/');
+	await flushPromises();
+	const link = view.get('[data-action=resume-edit]');
+	expect(link.text()).toContain('草稿 B');
+	await link.trigger('click');
+	await flushPromises();
+	expect(router.currentRoute.value.query.draftId).toBe(draftId);
+});

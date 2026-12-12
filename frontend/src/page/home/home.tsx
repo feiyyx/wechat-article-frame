@@ -8,6 +8,10 @@ export default defineComponent({
 	name: 'HomePage',
 	setup() {
 		const {
+			recent,
+			recentName,
+			startNew,
+			editor,
 			workspace,
 			nameLength,
 			updateName,
@@ -25,7 +29,28 @@ export default defineComponent({
 						<span class="eyebrow">公众号创作 · 从这里开始</span>
 						<h1 id="workspace-heading">{workspace.displayName}</h1>
 						<p>给好内容，一个更顺手的工作台。</p>
-						<span class="phase-badge">基础编辑已就绪 · 边写边预览</span>
+						<div class="home-resume">
+							{recent && (
+								<RouterLink
+									class="ui-button ui-button--primary"
+									data-action="resume-edit"
+									to={recent.to}
+								>
+									继续编辑{recent.draft ? '草稿' : '文章'}
+									{recentName && ` · ${recentName}`}
+								</RouterLink>
+							)}
+							<UiButton
+								variant={recent ? 'secondary' : 'primary'}
+								data-action="new-article"
+								disabled={editor.writing()}
+								onClick={startNew}
+							>
+								新建文章
+							</UiButton>
+							<RouterLink to="/articles">文章列表</RouterLink>
+							<RouterLink to="/drafts">草稿列表</RouterLink>
+						</div>
 					</section>
 					<section class="connection-panel" aria-label="服务连接状态">
 						<div role="status" aria-live="polite">

@@ -89,3 +89,29 @@ test('the home note describes the template operations that already work', () => 
 	expect(note).not.toContain('陆续开放');
 	expect(note).toContain('模板可新建');
 });
+
+test('W01 resumes only an explicit editor target, including drafts, without replacing unsaved edits', async () => {
+	const { recentEditKey, rememberEdit } = await import('../src/store/recent-edit');
+	const id = '12ab3456-abcd-4def-8abc-123456789abc';
+	rememberEdit('draft', id);
+	const home = openHome();
+	await flushPromises();
+	expect(home.get('[data-action=resume-edit]').attributes('href')).toContain('draftId=' + id);
+	expect(home.get('[data-action=resume-edit]').text()).toContain('草稿');
+	const { useEditorDraftStore } = await import('../src/store/editor.store');
+	const editor = useEditorDraftStore();
+	editor.update('article', '<p>保留文字</p>');
+	jest.mocked(window.confirm).mockReturnValueOnce(false);
+	await home.get('[data-action=new-article]').trigger('click');
+	expect(editor.drafts.article).toContain('保留文字');
+	expect(localStorage.getItem(recentEditKey)).toBe('draft:' + id);
+	localStorage.removeItem(recentEditKey);
+});
+test('W01 disabled browser storage keeps the new document and list actions usable', () => {
+	jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+		throw new Error('disabled');
+	});
+	const home = openHome();
+	expect(home.find('[data-action=resume-edit]').exists()).toBe(false);
+	expect(home.find('.home-resume a[href="/drafts"]').exists()).toBe(true);
+});

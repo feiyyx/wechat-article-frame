@@ -26,15 +26,23 @@ $accent: #176b50;
 	font-weight: 600;
 	letter-spacing: 2px;
 }
-.phase-badge {
-	display: inline-block;
-	border-radius: 20px;
-	padding: 7px 12px;
-	background: #e5f0e9;
-	color: $accent;
-	font-size: 12px;
+.home-resume {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	a {
+		color: $accent;
+		font-size: 14px;
+	}
+	.ui-button--primary {
+		color: white;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-decoration: none;
+	}
 }
-
 .workspace-settings {
 	display: grid;
 	grid-template-columns: 1fr 1fr;

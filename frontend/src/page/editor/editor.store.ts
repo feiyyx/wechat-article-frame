@@ -10,6 +10,7 @@ import {
 	onBeforeRouteLeave,
 	onBeforeRouteUpdate,
 } from 'vue-router';
+import { rememberEdit } from '../../store/recent-edit';
 import { useEditorDraftStore } from '../../store/editor.store';
 import { useImageStore } from '../../store/image.store';
 import { waitImageImports, hasImageImports } from '../../component/editor/image-imports';
@@ -418,6 +419,41 @@ export function useEditorPage() {
 		() => {
 			if (!loading.value && !pendingLoad.value && !loadError.value) {
 				previewSession.remember(kind.value);
+			}
+		},
+		{ immediate: true, flush: 'post' },
+	);
+	// Record a successful editor entry, never a read-only preview or a timer tick.
+	watch(
+		() => {
+			if (kind.value !== 'article' || loading.value || loadError.value || pendingLoad.value) {
+				return '';
+			}
+			const working = draft.workingDraft;
+			if (
+				working.active &&
+				!working.deleted &&
+				working.document &&
+				route.query.draftId === working.document.id
+			) {
+				return `draft:${working.document.id}`;
+			}
+			if (
+				!working.active &&
+				!draft.article.deleted &&
+				draft.article.document &&
+				route.query.id === draft.article.document.id
+			) {
+				return `article:${draft.article.document.id}`;
+			}
+			return '';
+		},
+		(target) => {
+			if (target) {
+				rememberEdit(
+					target.startsWith('draft:') ? 'draft' : 'article',
+					target.slice(target.indexOf(':') + 1),
+				);
 			}
 		},
 		{ immediate: true, flush: 'post' },
