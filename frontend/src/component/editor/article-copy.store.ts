@@ -1,4 +1,5 @@
 import {
+	computed,
 	onBeforeUnmount,
 	ref,
 	shallowRef,
@@ -14,8 +15,69 @@ import { copyEventBody, writeArticleClipboard, type CopyResult } from './copy-cl
 
 import type { ImagePlacement } from './image-placements';
 
-export function useArticleCopy(currentHtml: () => string) {
-	const placements = shallowRef<ImagePlacement[]>([]);
+interface CopySnapshot {
+	html: string;
+	body: ArticleClipboardBody;
+	rows: ImagePlacement[];
+}
+function capture(html: string): CopySnapshot {
+	let rows: ImagePlacement[] = [];
+	const body = prepareArticleClipboard(html, 'document', (result) => {
+		rows = result;
+	});
+	return { html, body, rows };
+}
+// Only the editor and its live preview share this record. Other previews own theirs.
+export function useCopySession(currentHtml: () => string, identity?: () => string) {
+	const last = shallowRef<CopySnapshot>();
+	const checked = ref(new Set<number>());
+	const epoch = ref(0);
+	const waiting = ref(false);
+	function invalidate() {
+		epoch.value++;
+		waiting.value = false;
+	}
+	watch(currentHtml, invalidate, { flush: 'sync' });
+	if (identity) {
+		watch(
+			identity,
+			() => {
+				invalidate();
+				last.value = undefined;
+				checked.value.clear();
+			},
+			{ flush: 'sync' },
+		);
+	}
+	function accept(snapshot: CopySnapshot) {
+		if (snapshot.html !== currentHtml()) {
+			return;
+		}
+		last.value = snapshot;
+		checked.value.clear();
+		waiting.value = false;
+	}
+	return {
+		last,
+		checked,
+		epoch,
+		waiting,
+		accept,
+		stale: computed(() => {
+			return !!last.value && last.value.html !== currentHtml();
+		}),
+	};
+}
+export type CopySession = ReturnType<typeof useCopySession>;
+export function useArticleCopy(
+	currentHtml: () => string,
+	session: CopySession = useCopySession(currentHtml),
+) {
+	const placements = computed(() => {
+		return session.last.value?.rows ?? [];
+	});
+	let manualSnapshot: CopySnapshot | undefined;
+
 	const busy = ref(false);
 	const message = ref('');
 	const failed = ref(false);
@@ -29,6 +91,7 @@ export function useArticleCopy(currentHtml: () => string) {
 		}
 		failed.value = !!result.error;
 		manual.value = result.error ? result.body : undefined;
+		manualSnapshot = undefined;
 		message.value =
 			result.error ??
 			(result.body.imageCount
@@ -39,22 +102,23 @@ export function useArticleCopy(currentHtml: () => string) {
 		if (busy.value) {
 			return;
 		}
-		const html = currentHtml();
-		let rows: ImagePlacement[] = [];
-		const body = prepareArticleClipboard(html, 'document', (result) => {
-			rows = result;
-		});
+		const snapshot = capture(currentHtml());
+		const { body } = snapshot;
+		const request = ++session.epoch.value;
+		const active = () => {
+			return alive && request === session.epoch.value && currentHtml() === snapshot.html;
+		};
 		busy.value = true;
 		message.value = '';
 		manual.value = undefined;
 		try {
 			await writeArticleClipboard(body);
-			if (currentHtml() === html) {
-				placements.value = rows;
+			if (active()) {
+				session.accept(snapshot);
 				receive({ body });
 			}
 		} catch (error) {
-			if (currentHtml() === html) {
+			if (active()) {
 				const reason =
 					error instanceof DOMException
 						? error.name === 'NotAllowedError' || error.name === 'SecurityError'
@@ -64,9 +128,13 @@ export function useArticleCopy(currentHtml: () => string) {
 							? error.message
 							: '复制失败，请在下方手动复制正文或纯文本。';
 				receive({ body, error: reason });
+				manualSnapshot = snapshot;
+				session.waiting.value = true;
 			}
 		} finally {
-			busy.value = false;
+			if (request === session.epoch.value) {
+				busy.value = false;
+			}
 		}
 	}
 	function manualCopy(event: ClipboardEvent) {
@@ -80,6 +148,9 @@ export function useArticleCopy(currentHtml: () => string) {
 		// copy unchanged instead of wrapping the prepared body a second time.
 		if (!selection || selection.isCollapsed || selectionCovers(root, selection)) {
 			const result = copyEventBody(event, prepared);
+			if (!result.error && manualSnapshot) {
+				session.accept(manualSnapshot);
+			}
 			failed.value = !!result.error;
 			message.value = result.error ?? '已复制准备好的正文。';
 			return;
@@ -96,7 +167,10 @@ export function useArticleCopy(currentHtml: () => string) {
 		}
 	}
 	function openManual() {
-		manual.value = prepareArticleClipboard(currentHtml());
+		session.epoch.value++;
+		manualSnapshot = capture(currentHtml());
+		manual.value = manualSnapshot.body;
+		session.waiting.value = true;
 		failed.value = false;
 		message.value = '正文已准备好，请在下方选中后按 Ctrl / ⌘ + C，也可以复制纯文本。';
 	}
@@ -111,15 +185,21 @@ export function useArticleCopy(currentHtml: () => string) {
 			selection?.addRange(range);
 		}
 	}
-	watch(currentHtml, () => {
-		placements.value = [];
-		message.value = '';
-		manual.value = undefined;
-	});
+	watch(
+		session.epoch,
+		() => {
+			busy.value = false;
+			manualSnapshot = undefined;
+			message.value = '';
+			manual.value = undefined;
+		},
+		{ flush: 'sync' },
+	);
 	onBeforeUnmount(() => {
 		alive = false;
 	});
 	return {
+		session,
 		placements,
 		busy,
 		message,

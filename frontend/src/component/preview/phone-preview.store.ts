@@ -6,12 +6,13 @@ import {
 } from 'vue';
 import { usePreviewSettingsStore } from '../../store/preview.store';
 import { sanitizePreviewHtml } from './preview-document';
-import { useArticleCopy } from '../editor/article-copy.store';
+import { useArticleCopy, type CopySession } from '../editor/article-copy.store';
 import { prepareArticleClipboard, readArticleSelection } from '../editor/article-output';
 import { copyEventBody } from '../editor/copy-clipboard';
 import { observePreviewImages } from './preview-images';
 
 export interface PreviewContent {
+	copySession?: CopySession;
 	html: string;
 	title: string;
 	author: string;
@@ -23,7 +24,7 @@ export function usePhonePreview(props: PreviewContent) {
 	const settings = usePreviewSettingsStore();
 	const copy = useArticleCopy(() => {
 		return props.html;
-	});
+	}, props.copySession);
 	const frame = ref<HTMLIFrameElement>();
 	const stage = ref<HTMLElement>();
 	const scale = ref(1);

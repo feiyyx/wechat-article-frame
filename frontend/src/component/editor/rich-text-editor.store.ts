@@ -7,7 +7,7 @@ import {
 import type { Editor } from 'tinymce';
 import { createEditorOptions, type ImageEditorHooks } from './editor-options';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
-import { useArticleCopy } from './article-copy.store';
+import { useArticleCopy, type CopySession } from './article-copy.store';
 
 const noticeMessages: Record<HtmlNotice, string> = {
 	unsafe: '已移除不支持的标签、事件属性或危险地址。',
@@ -24,6 +24,7 @@ export function useRichTextEditor(
 	reportReady: (editor: Editor) => void,
 	reportError: (message: string) => void,
 	imageHooks?: ImageEditorHooks,
+	copySession?: CopySession,
 ) {
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
@@ -40,7 +41,7 @@ export function useRichTextEditor(
 				.trim();
 		}
 	});
-	const copy = useArticleCopy(currentHtml);
+	const copy = useArticleCopy(currentHtml, copySession);
 	const init = createEditorOptions(
 		() => {
 			return preservePasteBackground.value;

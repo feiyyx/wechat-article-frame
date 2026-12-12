@@ -57,9 +57,12 @@ async function download(row: ImagePlacement, signal: AbortSignal) {
 }
 export default defineComponent({
 	name: 'PlacementList',
-	props: { rows: { type: Array as PropType<ImagePlacement[]>, required: true } },
+	props: {
+		progress: { type: Object as PropType<Set<number>> },
+		rows: { type: Array as PropType<ImagePlacement[]>, required: true },
+	},
 	setup(props) {
-		const checked = ref(new Set<number>()),
+		const checked = ref(props.progress ?? new Set<number>()),
 			errors = ref(new Set<number>()),
 			busy = ref(new Set<number>());
 		let controller = new AbortController();

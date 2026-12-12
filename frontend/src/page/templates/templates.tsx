@@ -677,6 +677,7 @@ export default defineComponent({
 								) : (
 									library.preview.document.value && (
 										<PhonePreview
+											key={library.preview.document.value.id}
 											html={library.preview.document.value.content}
 											title={
 												library.preview.document.value.title ||

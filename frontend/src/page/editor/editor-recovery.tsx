@@ -132,6 +132,7 @@ export default defineComponent({
 										收起快照预览
 									</UiButton>
 									<PhonePreview
+										key={state.selected.value.id}
 										html={state.selected.value.editable.content}
 										title={
 											state.selected.value.editable.title ||

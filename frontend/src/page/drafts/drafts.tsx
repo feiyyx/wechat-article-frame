@@ -487,6 +487,7 @@ export default defineComponent({
 												)}
 											</p>
 											<PhonePreview
+												key={document.id}
 												html={document.content}
 												title={
 													document.title || document.name || '未命名草稿'

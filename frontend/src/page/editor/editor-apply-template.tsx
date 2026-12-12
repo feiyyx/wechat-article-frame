@@ -106,6 +106,7 @@ export default defineComponent({
 											</button>
 											{preview.value && (
 												<PhonePreview
+													key={source.id}
 													html={source.content}
 													title={source.title || source.name}
 													author={source.author || undefined}

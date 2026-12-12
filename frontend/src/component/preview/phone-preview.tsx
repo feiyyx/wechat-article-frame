@@ -1,4 +1,5 @@
-import { defineComponent } from 'vue';
+import type { CopySession } from '../editor/article-copy.store';
+import { defineComponent, type PropType } from 'vue';
 import { previewDevices } from './devices';
 import { previewDocument } from './preview-document';
 import { usePhonePreview } from './phone-preview.store';
@@ -8,6 +9,7 @@ import ArticleCopy from '../editor/article-copy';
 export default defineComponent({
 	name: 'PhonePreview',
 	props: {
+		copySession: { type: Object as PropType<CopySession> },
 		html: { type: String, required: true },
 		title: { type: String, default: '文章标题' },
 		author: { type: String, default: '文章工作台' },

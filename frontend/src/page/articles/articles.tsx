@@ -628,6 +628,7 @@ export default defineComponent({
 												</time>
 											</p>
 											<PhonePreview
+												key={page.preview.document.value.id}
 												html={page.preview.document.value.content}
 												title={
 													page.preview.document.value.title ||

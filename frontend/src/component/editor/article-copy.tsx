@@ -28,8 +28,19 @@ export default defineComponent({
 							message={state.message.value}
 						/>
 					)}
+					{state.session.waiting.value && (
+						<p role="status">等待手动复制全文，之前的清单仍属于上次成功复制。</p>
+					)}
+					{state.placements.value.length > 0 && state.session.stale.value && (
+						<p class="placement-stale" role="status">
+							正文已变更。下方是上次复制的清单，请重新复制以更新。
+						</p>
+					)}
 					{state.placements.value.length > 0 && (
-						<PlacementList rows={state.placements.value} />
+						<PlacementList
+							progress={state.session.checked.value}
+							rows={state.placements.value}
+						/>
 					)}
 					{state.manual.value && (
 						<section class="article-copy-manual" aria-label="手动复制正文">

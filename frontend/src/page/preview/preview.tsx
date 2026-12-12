@@ -76,6 +76,7 @@ export default defineComponent({
 							<UiNotice message={page.sourceNotice.value} />
 							<div class="standalone-preview" aria-label="只读文档预览">
 								<PhonePreview
+									key={snapshot.kind}
 									html={snapshot.html}
 									title={snapshot.title}
 									author={snapshot.author}

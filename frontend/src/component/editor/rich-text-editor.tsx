@@ -9,6 +9,7 @@ import type { Editor } from 'tinymce';
 import UiNotice from '../ui/notice';
 import { editorAssetRoot } from './editor-options';
 import { useRichTextEditor } from './rich-text-editor.store';
+import type { CopySession } from './article-copy.store';
 import ArticleCopy from './article-copy';
 import { useEditorImages } from './editor-images.store';
 import type { ImageKind } from '../../store/image.store';
@@ -17,6 +18,7 @@ import UiButton from '../ui/button';
 export default defineComponent({
 	name: 'RichTextEditor',
 	props: {
+		copySession: { type: Object as PropType<CopySession> },
 		modelValue: { type: String, default: '' },
 		readonly: Boolean,
 		imageKind: String as PropType<ImageKind>,
@@ -69,6 +71,7 @@ export default defineComponent({
 				return emit('error', message);
 			},
 			images?.hooks,
+			props.copySession,
 		);
 		// The paste switches and the copy panel belong to the document settings, not
 		// to the editing surface: the page passes the metadata fields into the same slot.

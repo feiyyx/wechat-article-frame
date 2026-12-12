@@ -8,7 +8,7 @@ import {
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import ArticleCopy from '../src/component/editor/article-copy';
-import { useArticleCopy } from '../src/component/editor/article-copy.store';
+import { useArticleCopy, useCopySession } from '../src/component/editor/article-copy.store';
 import { copyEventBody } from '../src/component/editor/copy-clipboard';
 import { prepareArticleClipboard } from '../src/component/editor/article-output';
 
@@ -237,4 +237,55 @@ test('F01 counts placements in the full snapshot separately from literal text an
 	await view.get('button').trigger('click');
 	await flushPromises();
 	expect(view.find('.copy-placements').exists()).toBe(false);
+});
+
+test('F03 keeps previous progress until a new full copy succeeds across both surfaces', async () => {
+	const identity = ref('one');
+	wrapper = mount(
+		defineComponent({
+			setup() {
+				const session = useCopySession(
+					() => {
+						return source.value;
+					},
+					() => {
+						return identity.value;
+					},
+				);
+				const main = useArticleCopy(() => {
+						return source.value;
+					}, session),
+					preview = useArticleCopy(() => {
+						return source.value;
+					}, session);
+				return () => {
+					return h('div', [
+						h(ArticleCopy, { state: main }),
+						h(ArticleCopy, { state: preview }),
+					]);
+				};
+			},
+		}),
+	);
+	const [main, preview] = wrapper.findAll('.article-copy');
+	await main!.get('button').trigger('click');
+	await flushPromises();
+	await main!.get('input').setValue(true);
+	expect(preview!.text()).toContain('已核对 1');
+	source.value = '<img src="/new">' + source.value;
+	await flushPromises();
+	expect(main!.text()).toContain('正文已变更');
+	write.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'));
+	await preview!.get('button').trigger('click');
+	await flushPromises();
+	expect(main!.text()).toContain('等待手动复制');
+	expect(preview!.text()).toContain('已核对 1');
+	await preview!.get('button').trigger('click');
+	await flushPromises();
+	expect(main!.text()).toContain('查看 2 处配图');
+	expect(main!.text()).toContain('已核对 0');
+	expect(main!.text()).not.toContain('正文已变更');
+	identity.value = 'two';
+	await flushPromises();
+	expect(wrapper.find('.copy-placements').exists()).toBe(false);
 });

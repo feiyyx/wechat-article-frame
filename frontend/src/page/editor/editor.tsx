@@ -6,6 +6,7 @@ import {
 	watch,
 } from 'vue';
 import { RouterLink } from 'vue-router';
+import { useCopySession } from '../../component/editor/article-copy.store';
 import RichTextEditor from '../../component/editor/rich-text-editor';
 import UiButton from '../../component/ui/button';
 import UiNotice from '../../component/ui/notice';
@@ -24,6 +25,14 @@ export default defineComponent({
 	name: 'EditorPage',
 	setup() {
 		const page = useEditorPage();
+		const copySession = useCopySession(
+			() => {
+				return page.html.value;
+			},
+			() => {
+				return `${page.kind.value}:${page.draft[page.kind.value].generation}:${page.draft[page.kind.value].document?.id ?? ''}:${page.kind.value === 'article' ? (page.draft.workingDraft.document?.id ?? '') : ''}`;
+			},
+		);
 		const editorContainer = shallowRef<HTMLElement>();
 		const loadCancel = ref<HTMLButtonElement>();
 		const nameInput = ref<HTMLInputElement>();
@@ -413,6 +422,7 @@ export default defineComponent({
 								<UiNotice tone="error" message={page.loadError.value} />
 							)}
 							<RichTextEditor
+								copySession={copySession}
 								onReady={(editor) => {
 									editorContainer.value = editor.getContainer();
 									page.application.editor.value = editor;
@@ -664,6 +674,7 @@ export default defineComponent({
 									<span>实时同步</span>
 								</div>
 								<PhonePreview
+									copySession={copySession}
 									html={page.html.value}
 									title={page.previewTitle.value}
 									author={page.metadata.value.author || undefined}
