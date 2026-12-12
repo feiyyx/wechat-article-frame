@@ -1,3 +1,4 @@
+import ColumnChecks from './column-checks';
 import DeliveryHistory from './delivery-history';
 import {
 	defineComponent,
@@ -152,6 +153,7 @@ export default defineComponent({
 								) : (
 									<p>请先保存为文章，再标记交稿。</p>
 								))}
+							<ColumnChecks proof={current} stale={stale.value} />
 							<h3>正文复制效果</h3>
 							<div
 								class="proof-body"
