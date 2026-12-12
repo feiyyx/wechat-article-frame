@@ -1,3 +1,4 @@
+const { concurrentRequests } = require('./helpers/concurrent-requests.cjs');
 const assert = require('node:assert/strict');
 const {
 	describe,
@@ -128,10 +129,9 @@ describe('server working draft API', () => {
 			sourceArticleId: article.id,
 			sourceArticleRevision: article.revision,
 		};
-		const results = await Promise.all([
-			write('post', '/api/drafts', linked),
-			write('post', '/api/drafts', linked),
-		]);
+		const results = await concurrentRequests(app, () => {
+			return [write('post', '/api/drafts', linked), write('post', '/api/drafts', linked)];
+		});
 		assert.deepEqual(
 			results
 				.map((result) => {

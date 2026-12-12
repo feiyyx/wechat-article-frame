@@ -1,3 +1,4 @@
+const { concurrentRequests } = require('./helpers/concurrent-requests.cjs');
 const assert = require('node:assert/strict');
 const {
 	describe,
@@ -128,20 +129,22 @@ describe('template persistence API', () => {
 		assert.equal(ctx.business.template.ctx, ctx);
 		assert.equal(ctx.business.template.service.template, ctx.service.template);
 		const created = (await write('post', '/api/templates', input, 201)).body.data;
-		const results = await Promise.all([
-			write(
-				'put',
-				`/api/templates/${created.id}`,
-				{ ...input, name: '第一份更新', revision: 1 },
-				undefined,
-			),
-			write(
-				'put',
-				`/api/templates/${created.id}`,
-				{ ...input, name: '第二份更新', revision: 1 },
-				undefined,
-			),
-		]);
+		const results = await concurrentRequests(app, () => {
+			return [
+				write(
+					'put',
+					`/api/templates/${created.id}`,
+					{ ...input, name: '第一份更新', revision: 1 },
+					undefined,
+				),
+				write(
+					'put',
+					`/api/templates/${created.id}`,
+					{ ...input, name: '第二份更新', revision: 1 },
+					undefined,
+				),
+			];
+		});
 		assert.deepEqual(
 			results
 				.map((r) => {

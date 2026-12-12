@@ -1,3 +1,4 @@
+const { concurrentRequests } = require('./helpers/concurrent-requests.cjs');
 const assert = require('node:assert/strict');
 const {
 	describe,
@@ -206,10 +207,15 @@ describe('template library management', () => {
 	});
 	it('serializes rename/delete at one revision so a stale request cannot change the winner', async () => {
 		const source = await create();
-		const results = await Promise.all([
-			write('patch', `/api/templates/${source.id}/name`, { name: '并发重命名', revision: 1 }),
-			write('delete', `/api/templates/${source.id}`, { revision: 1 }),
-		]);
+		const results = await concurrentRequests(app, () => {
+			return [
+				write('patch', `/api/templates/${source.id}/name`, {
+					name: '并发重命名',
+					revision: 1,
+				}),
+				write('delete', `/api/templates/${source.id}`, { revision: 1 }),
+			];
+		});
 		assert.deepEqual(
 			results
 				.map((r) => {

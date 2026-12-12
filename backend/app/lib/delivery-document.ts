@@ -18,12 +18,10 @@ export const deliverySchema = z
 export const historySchema = z
 	.object({
 		items: z.array(
-			deliverySchema
-				.pick({ id: true, method: true, createdAt: true })
-				.extend({
-					articleId: articleIdSchema,
-					articleRevision: articleRevisionSchema.shape.revision,
-				}),
+			deliverySchema.pick({ id: true, method: true, createdAt: true }).extend({
+				articleId: articleIdSchema,
+				articleRevision: articleRevisionSchema.shape.revision,
+			}),
 		),
 		incomplete: z.boolean(),
 	})
