@@ -5,6 +5,7 @@ import {
 	watch,
 } from 'vue';
 import type { Editor } from 'tinymce';
+import { usePasteCleanup } from './paste-cleanup';
 import { createEditorOptions, type ImageEditorHooks } from './editor-options';
 import type { HtmlNotice } from '../../../../backend/app/lib/article-html';
 import { useArticleCopy, type CopySession } from './article-copy.store';
@@ -26,10 +27,12 @@ export function useRichTextEditor(
 	imageHooks?: ImageEditorHooks,
 	copySession?: CopySession,
 ) {
+	const cleanup = usePasteCleanup(publish);
 	const preservePasteBackground = ref(false);
 	const recognizeWechatTitle = ref(true);
 	const pasteMessage = ref('');
 	watch(currentHtml, (html) => {
+		cleanup.validate(html);
 		const temporary = Array.from(
 			new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img'),
 		).some((image) => {
@@ -79,7 +82,9 @@ export function useRichTextEditor(
 	Object.assign(init, options, {
 		setup: (editor: Editor) => {
 			setup?.(editor);
+			cleanup.register(editor);
 			imageHooks?.setup?.(editor);
+			cleanup.register(editor);
 		},
 	});
 	const loading = ref(true);
@@ -125,6 +130,7 @@ export function useRichTextEditor(
 		}
 	}
 	return {
+		cleanup,
 		copy,
 		init,
 		loading,

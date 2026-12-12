@@ -106,7 +106,7 @@ export default defineComponent({
 						普通粘贴保留支持的格式；工具栏“粘贴为文本”可切换纯文本模式。以文字复制的
 						HTML 源码会直接显示为文字。
 					</p>
-					{state.pasteMessage.value && <UiNotice message={state.pasteMessage.value} />}
+
 					<ArticleCopy state={state.copy} />
 				</>
 			);
@@ -151,6 +151,16 @@ export default defineComponent({
 							onChange={images.selected}
 						/>
 					)}
+					<div class="paste-feedback">
+						{state.pasteMessage.value && (
+							<UiNotice message={state.pasteMessage.value} />
+						)}
+						{state.cleanup.available.value && !props.readonly && (
+							<UiButton data-action="clean-paste" onClick={state.cleanup.clear}>
+								仅清除本次粘贴的文字样式
+							</UiButton>
+						)}
+					</div>
 					{images?.hasStatus.value && (
 						<section
 							id="editor-image-status"
