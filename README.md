@@ -2,13 +2,13 @@
 
 本地运行的富文本文章与模板工作台。使用 TinyMCE 编辑排版，管理文章、服务器草稿及模板，预览手机阅读效果，复制逐图 `[图片]` 占位的正文，或通过完整 ZIP 文档包迁移正文和图片。
 
-当前为**待人工验收的候选版本**。C01～C26 已完成，C27 的实际结果和剩余检查见 [发布验收记录](./RELEASE_ACCEPTANCE.md)。真实公众号编辑器的粘贴效果按用户要求留待人工确认；未完成项不会记为通过，也尚未标记首版全部 P0 交付完成。
+当前为**待人工验收的候选版本**。C27 的本地核心流程和性能复测已完成，首版全部 P0 验收仍待完成。真实公众号的粘贴效果由用户人工确认，已测结果和待办见 [发布验收记录](./docs/release-acceptance.md)。
 
 - [使用指南](./USER_GUIDE.md)：写文章、草稿恢复、模板、预览、复制及导入导出。
 - [Docker 部署与备份恢复](./DOCKER.md)：单镜像、目录权限、停机备份和新目录恢复。
-- [发布验收记录与人工清单](./RELEASE_ACCEPTANCE.md)：验证证据、性能测法、浏览器范围和公众号待办。
-- [兼容性细则](./EDITOR_COMPATIBILITY.md)、[预览说明](./PREVIEW.md)：支持格式、降级与历史复测记录。
-- [需求](./REQUIREMENTS.md)、[技术方案](<./Wechat-article-frame 技术方案.md>)、[进度清单](./TODO.md)、[实施历史](./IMPLEMENTATION_HISTORY.md)。
+- [发布验收记录与人工清单](./docs/release-acceptance.md)：验证证据、性能测法、浏览器范围和公众号待办。
+- [兼容性细则](./EDITOR_COMPATIBILITY.md)、[预览说明](./USER_GUIDE.md#手机预览和正文复制)：支持格式、预览入口、机型尺寸与历史复测记录。
+- [需求](./REQUIREMENTS.md)、[技术方案](<./Wechat-article-frame 技术方案.md>)、[进度清单与实施历史](./TODO.md#二里程碑总览)。
 
 ## 快速启动：Docker
 
@@ -60,8 +60,8 @@ npm run dev
 | `npm run check` | 精确环境 → 格式 → Lint → 类型 → 全部前后端测试 |
 | `npm run format` / `npm run format:check` | 按统一规则格式化或只检查 |
 | `npm run lint` / `npm run typecheck` | 独立代码和类型检查 |
-| `npm run test:frontend` | 前端 487 项，36 个测试文件 |
-| `npm run test:backend` | 后端 195 项，21 个测试文件（95 单元、100 接口） |
+| `npm run test:frontend` | 前端测试 |
+| `npm run test:backend` | 后端单元和接口测试 |
 | `npm run build` | 生成 Webpack 前端与编译后的 Egg 后端 |
 | `npm start` | 启动同源生产服务，默认 `127.0.0.1:7001`；需先完整构建 |
 | `npm run dev:frontend` / `npm run dev:backend` | 单独启动开发服务 |
@@ -69,7 +69,7 @@ npm run dev
 | `npm run test:docker-data` | 实际 Compose 重建、整目录备份恢复及权限失败验收 |
 | `npm run dev:release-check` | C27 独立临时数据、真实图片及浏览器性能测量台；先运行 `npm run build` |
 
-Docker 两项验收默认构建 `wechat-article-frame:c26`，加 `-- --skip-build` 可复用本地镜像。浏览器测量台占用本机 8081/7002，使用独立临时数据，不连接项目 `data/`；结束后 Ctrl+C 关闭并清理。测试数量与当前结果以 [验收记录](./RELEASE_ACCEPTANCE.md) 为准。
+Docker 两项验收默认构建 `wechat-article-frame:c26`，加 `-- --skip-build` 可复用本地镜像。浏览器测量台占用本机 8081/7002，使用独立临时数据，不连接项目 `data/`；结束后 Ctrl+C 关闭并清理。C27 的测量步骤见 [本地复测](./docs/release-acceptance.md#本地复测)。
 
 ```sh
 npm run check
@@ -110,4 +110,4 @@ data/
 
 UTF-8、LF、Tab（显示宽度 4）；对象、解构和命名导入超过三项时逐项换行，函数体/条件/循环始终使用换行大括号。使用项目 `npm run format`，让 ESLint 结构规则和 Prettier 保持一致，不单独运行另一套格式规则。
 
-依赖统一由根目录 `package-lock.json` 管理，新增包指定 `--workspace frontend` 或 `backend`，不创建子锁文件。用户数据、备份、密钥、环境文件、运行日志和本机构建产物不加入版本控制。实现过程及各次历史结果保留在 [IMPLEMENTATION_HISTORY.md](./IMPLEMENTATION_HISTORY.md) 和 [TODO.md](./TODO.md)。
+依赖统一由根目录 `package-lock.json` 管理，新增包指定 `--workspace frontend` 或 `backend`，不创建子锁文件。用户数据、备份、密钥、环境文件、运行日志和本机构建产物不加入版本控制。各次实现过程和验收结果见 [按 commit 拆分的任务清单](./TODO.md#三按-commit-拆分的任务清单)。
