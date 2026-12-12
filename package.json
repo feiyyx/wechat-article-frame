@@ -30,6 +30,7 @@
 		"test:backend": "npm run test --workspace backend --",
 		"check": "npm run check:env && npm run format:check && npm run lint && npm run typecheck && npm test",
 		"start": "npm start --workspace backend",
+		"test:browser": "node scripts/check-browser.mjs",
 		"test:docker": "node scripts/check-docker.mjs",
 		"test:docker-data": "node scripts/check-docker-data.mjs",
 		"dev:release-check": "node scripts/release-check.mjs"
@@ -39,6 +40,7 @@
 		"@stylistic/eslint-plugin": "5.10.0",
 		"eslint": "10.12.0",
 		"globals": "16.5.0",
+		"playwright-core": "1.66.0",
 		"prettier": "3.9.9",
 		"typescript": "5.9.3",
 		"typescript-eslint": "8.71.1"

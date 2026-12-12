@@ -67,6 +67,7 @@ npm run dev
 | `npm run build` | 生成 Webpack 前端与编译后的 Egg 后端 |
 | `npm start` | 启动同源生产服务，默认 `127.0.0.1:7001`；需先完整构建 |
 | `npm run dev:frontend` / `npm run dev:backend` | 单独启动开发服务 |
+| `npm run test:browser` | 本机 Chrome 中执行三份样稿从粘贴到新目录导入的回归，先运行 `npm run build` |
 | `npm run test:docker` | 实际镜像、全部静态资源、业务 API 及正常停止验收 |
 | `npm run test:docker-data` | 实际 Compose 重建、整目录备份恢复及权限失败验收 |
 | `npm run dev:release-check` | C27 独立临时数据、真实图片及浏览器性能测量台；先运行 `npm run build` |
@@ -114,3 +115,9 @@ data/
 UTF-8、LF、Tab（显示宽度 4）；对象、解构和命名导入超过三项时逐项换行，函数体/条件/循环始终使用换行大括号。使用项目 `npm run format`，让 ESLint 结构规则和 Prettier 保持一致，不单独运行另一套格式规则。
 
 依赖统一由根目录 `package-lock.json` 管理，新增包指定 `--workspace frontend` 或 `backend`，不创建子锁文件。用户数据、备份、密钥、环境文件、运行日志和本机构建产物不加入版本控制。实现过程及各次历史结果保留在 [IMPLEMENTATION_HISTORY.md](./IMPLEMENTATION_HISTORY.md) 和 [TODO.md](./TODO.md)。
+
+## 图文浏览器回归
+
+安装项目依赖和桌面 Chrome，运行 `npm run build` 后运行 `npm run test:browser`。脚本启动独立的无头浏览器、回环端口和临时数据目录，不会使用项目的 `data/`。三篇样稿分别覆盖占位文字混用、重复标题与相邻图片、约两万汉字配 30 张 JPEG。脚本检查实际粘贴、保存、重开、预览、双格式剪贴板、下载和通过文件选择入口导入，再按位置比对图片 SHA-256、链接、段落和元信息。结束时关闭自建服务并清理临时数据。
+
+运行 `npm run test:browser -- --swap-images` 可做反例检查。此命令会专门交换导入校验中的前两张图像摘要，预期退出码为 1，提示“配图第 1 处不一致”。失败时控制台给出临时 `report.json` 路径，内含发生错误的阶段、已完成步骤和未核验步骤。通过此测试仅说明本地往返符合预期。
