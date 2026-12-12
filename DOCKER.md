@@ -1,5 +1,7 @@
 # Docker 生产运行
 
+Node 26 的升级验证及旧镜像回退步骤见 [运行环境记录](./docs/runtime-upgrade.md)。
+
 本镜像把前端生产产物、TinyMCE 中文资源和 Egg 后端放在一起，由同一个端口提供页面与 API。运行时不需要 Webpack 开发服务、TypeScript 加载器或另一个前端容器。
 
 ## 构建与启动
@@ -11,7 +13,7 @@ mkdir -p ./data
 docker compose up --detach --build
 ```
 
-[compose.yaml](./compose.yaml) 默认构建 `wechat-article-frame:c26`，将 `./data` 绑定到容器 `/app/data`，即 `./data:/app/data`，并固定 `DATA_DIR=/app/data`。宿主目录必须预先存在，避免 Docker 在 Linux 上悄悄创建 root 所有的目录。已有数据可以直接使用，不需要重新导入或填充示例数据。Linux 首次运行前，先按下方“目录和权限”设置运行用户。
+[compose.yaml](./compose.yaml) 默认构建 `wechat-article-frame:node26`，将 `./data` 绑定到容器 `/app/data`，即 `./data:/app/data`，并固定 `DATA_DIR=/app/data`。宿主目录必须预先存在，避免 Docker 在 Linux 上悄悄创建 root 所有的目录。已有数据可以直接使用，不需要重新导入或填充示例数据。Linux 首次运行前，先按下方“目录和权限”设置运行用户。
 
 打开 [http://127.0.0.1:8088](http://127.0.0.1:8088)。这里使用 8088，以便与本项目默认的 8080 开发前端同时存在；容器内默认端口为 7001。主机端口只映射到本机地址。
 
@@ -41,7 +43,7 @@ docker compose up --detach
 
 生产启动只读取进程环境，不加载开发用的 `backend/.env`。镜像和构建上下文排除用户 `data/`、日志、`.env*`、私钥、Git 记录以及本机依赖和构建产物；没有内置开发签名密钥。需要在容器重建后沿用会话签名时，通过运行环境提供 `APP_KEYS`，不要把它写入 Dockerfile。
 
-Compose 还支持 `HOST_PORT`（默认 8088）、`DATA_PATH`（默认 `./data`）和 `APP_IMAGE`（默认 `wechat-article-frame:c26`）。可以在项目根目录的私有 `.env` 中持久设置这些 Compose 参数，以及可选的 `APP_KEYS`。不要把 `.env`、备份和恢复后的目录加入版本控制或镜像上下文；`backups/` 和 `data-restored*/` 已默认排除，其他自定义数据/备份路径应放在项目目录之外。
+Compose 还支持 `HOST_PORT`（默认 8088）、`DATA_PATH`（默认 `./data`）和 `APP_IMAGE`（默认 `wechat-article-frame:node26`）。可以在项目根目录的私有 `.env` 中持久设置这些 Compose 参数，以及可选的 `APP_KEYS`。不要把 `.env`、备份和恢复后的目录加入版本控制或镜像上下文；`backups/` 和 `data-restored*/` 已默认排除，其他自定义数据/备份路径应放在项目目录之外。
 
 Dockerfile 仍声明 `/app/data` 数据卷，也可沿用 C25 的命名卷方式。文章、服务器草稿、模板和图片都保存在**Docker 后端所在机器的磁盘**。浏览器在另一台电脑上访问时，服务器文件仍写到 Docker 主机；浏览器下载的 ZIP 与 IndexedDB 本机恢复快照则在浏览器所在机器。
 
@@ -122,7 +124,7 @@ npm run test:docker
 # 已构建镜像时跳过构建：
 npm run test:docker -- --skip-build
 # 检查指定镜像：
-npm run test:docker -- --skip-build --image wechat-article-frame:c26
+npm run test:docker -- --skip-build --image wechat-article-frame:node26
 # 实际 Compose 数据挂载、停机备份与新目录恢复：
 npm run test:docker-data
 npm run test:docker-data -- --skip-build
@@ -132,4 +134,4 @@ npm run test:docker-data -- --skip-build
 
 `test:docker-data` 使用唯一 Compose 项目和独立临时宿主目录，不使用项目真实 `data/`。通过 API 创建含图的正常/软删除文章、服务器草稿和模板，删除并重建容器后逐条读取及恢复；随后停机生成整目录 tar 包，恢复到另一新目录并由新容器重复读取和恢复。核对全部备份文件的 SHA-256、图片字节与资源描述、来源关系和版本字段，并验证只读挂载及无权限用户明确拒绝启动。结束后清理本次容器、网络和临时数据，保留构建镜像。测试需要本机 Node/npm 依赖、Docker Compose 和 `tar`。
 
-基础镜像固定 Node `20.20.2` 的 Bookworm slim 版本及其摘要，安装遵循现有 `package-lock.json` 和 npm `10.8.2`。构建阶段安装完整构建依赖，运行依赖阶段仅安装后端生产依赖，排除仅作为前端对等依赖引入的构建工具；保留根目录和后端工作区各自的依赖布局。运行阶段只复制编译后端、前端产物、生产依赖和启动/健康脚本。实现采用 Docker 官方的[多阶段构建](https://docs.docker.com/build/building/multi-stage/)和[执行形式启动、健康检查及停止信号](https://docs.docker.com/reference/dockerfile/)机制。
+基础镜像固定 Node `26.15.0` 的 Bookworm slim 版本及其摘要，安装遵循现有 `package-lock.json` 和 npm `11.21.3`。构建阶段安装完整构建依赖，运行依赖阶段仅安装后端生产依赖，排除仅作为前端对等依赖引入的构建工具；保留根目录和后端工作区各自的依赖布局。运行阶段只复制编译后端、前端产物、生产依赖和启动/健康脚本。实现采用 Docker 官方的[多阶段构建](https://docs.docker.com/build/building/multi-stage/)和[执行形式启动、健康检查及停止信号](https://docs.docker.com/reference/dockerfile/)机制。

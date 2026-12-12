@@ -2,6 +2,8 @@
 
 本地运行的富文本文章与模板工作台。使用 TinyMCE 编辑排版，管理文章、服务器草稿及模板，预览手机阅读效果，复制逐图 `[图片]` 占位的正文，或通过完整 ZIP 文档包迁移正文和图片。
 
+[下一阶段路线图](./ROADMAP.md) · [开发与验收清单](./ROADMAP_TODO.md) · [Node 26 升级与回退](./docs/runtime-upgrade.md)
+
 当前为**待人工验收的候选版本**。C01～C26 已完成，C27 的实际结果和剩余检查见 [发布验收记录](./RELEASE_ACCEPTANCE.md)。真实公众号编辑器的粘贴效果按用户要求留待人工确认；未完成项不会记为通过，也尚未标记首版全部 P0 交付完成。
 
 - [使用指南](./USER_GUIDE.md)：写文章、草稿恢复、模板、预览、复制及导入导出。
@@ -32,7 +34,7 @@ docker compose up --detach
 
 ## 本地开发
 
-固定 Node **20.20.2**、npm **10.8.2**，版本写在 `.nvmrc`、`package.json`、`.npmrc` 和锁文件中。使用 nvm 时：
+固定 Node **26.15.0**、npm **11.21.3**，版本写在 `.nvmrc`、`package.json`、`.npmrc` 和锁文件中。使用 nvm 时：
 
 ```sh
 nvm install
@@ -41,7 +43,7 @@ node --version
 npm --version
 ```
 
-若 npm 版本不同，在当前 Node 环境安装 `npm install --global npm@10.8.2`。首次安装或从干净检出恢复依赖：
+若 npm 版本不同，在当前 Node 环境安装 `npm install --global npm@11.21.3`。首次安装或从干净检出恢复依赖：
 
 ```sh
 npm ci
@@ -60,8 +62,8 @@ npm run dev
 | `npm run check` | 精确环境 → 格式 → Lint → 类型 → 全部前后端测试 |
 | `npm run format` / `npm run format:check` | 按统一规则格式化或只检查 |
 | `npm run lint` / `npm run typecheck` | 独立代码和类型检查 |
-| `npm run test:frontend` | 前端 487 项，36 个测试文件 |
-| `npm run test:backend` | 后端 195 项，21 个测试文件（95 单元、100 接口） |
+| `npm run test:frontend` | 前端 Jest 测试 |
+| `npm run test:backend` | 后端 Mocha 单元及接口测试 |
 | `npm run build` | 生成 Webpack 前端与编译后的 Egg 后端 |
 | `npm start` | 启动同源生产服务，默认 `127.0.0.1:7001`；需先完整构建 |
 | `npm run dev:frontend` / `npm run dev:backend` | 单独启动开发服务 |
@@ -69,7 +71,7 @@ npm run dev
 | `npm run test:docker-data` | 实际 Compose 重建、整目录备份恢复及权限失败验收 |
 | `npm run dev:release-check` | C27 独立临时数据、真实图片及浏览器性能测量台；先运行 `npm run build` |
 
-Docker 两项验收默认构建 `wechat-article-frame:c26`，加 `-- --skip-build` 可复用本地镜像。浏览器测量台占用本机 8081/7002，使用独立临时数据，不连接项目 `data/`；结束后 Ctrl+C 关闭并清理。测试数量与当前结果以 [验收记录](./RELEASE_ACCEPTANCE.md) 为准。
+Docker 两项验收默认构建 `wechat-article-frame:node26`，加 `-- --skip-build` 可复用本地镜像。浏览器测量台占用本机 8081/7002，使用独立临时数据，不连接项目 `data/`；结束后 Ctrl+C 关闭并清理。测试数量以本次运行输出为准。
 
 ```sh
 npm run check
@@ -86,6 +88,7 @@ data/
   articles/<uuid>/article.json
   drafts/<uuid>/draft.json
   templates/<uuid>/template.json
+  deliveries/<uuid>/delivery.json
   images/<uuid>.<扩展名>
   images/<uuid>.json
   logs/

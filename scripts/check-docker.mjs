@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2),
 	imageOption = args.indexOf('--image');
-const image = imageOption < 0 ? 'wechat-article-frame:c26' : args[imageOption + 1];
+const image = imageOption < 0 ? 'wechat-article-frame:node26' : args[imageOption + 1];
 if (
 	!image ||
 	args.some((arg, index) => {
@@ -110,7 +110,7 @@ try {
 		),
 	);
 	assert.equal(runtime.uid, 1000);
-	assert.equal(runtime.version, '20.20.2');
+	assert.equal(runtime.version, '26.15.0');
 	assert.equal(runtime.workers, 1);
 	assert.deepEqual(runtime.privateFiles, []);
 	for (const key of ['egg', 'sharp', 'jsdom']) {

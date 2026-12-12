@@ -1,6 +1,6 @@
 services:
   app:
-    image: ${APP_IMAGE:-wechat-article-frame:c26}
+    image: ${APP_IMAGE:-wechat-article-frame:node26}
     build: .
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:

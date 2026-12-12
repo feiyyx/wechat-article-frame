@@ -3,10 +3,10 @@
 	"version": "0.1.0",
 	"private": true,
 	"description": "微信公众号文章与模板编辑器",
-	"packageManager": "npm@10.8.2",
+	"packageManager": "npm@11.21.3",
 	"engines": {
-		"node": "20.20.2",
-		"npm": "10.8.2"
+		"node": "26.15.0",
+		"npm": "11.21.3"
 	},
 	"workspaces": [
 		"frontend",
